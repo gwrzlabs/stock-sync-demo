@@ -21,6 +21,7 @@ from markupsafe import Markup
 
 from app import db, orders, views
 from app.sync import INTERVALS, NAMES, Settings, Sync
+from assistant.web import router as ask_router
 from bot.sheets import Sheets
 from bot.telegram import Bot
 from core.stock import HEADER
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if bot and secret:
         app.include_router(bot.router(secret))
     pages = Jinja2Templates(directory=HERE / "templates")
+    app.include_router(ask_router(sync.con, pages))
     pages.env.filters["kind"] = status_kind
     pages.env.filters["pretty"] = views.pretty
     pages.env.filters["result"] = lambda r: Markup('<span class="pill p-{}">{}</span>').format(*views.result(r))
@@ -117,7 +119,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                "catalog_size": len(db.catalog_map(sync.con, m)), "attention": [], "statuses": {},
                "oc": orders.counts(sync.con), "supply": orders.active_supply(sync.con),
                "sheet": {"url": os.environ.get("SHEET_URL", ""), "on": bool(sheets), "error": sync.sheets_error,
-                         "issues": sync.con.execute("SELECT * FROM threshold_issues ORDER BY line").fetchall()}, "bot_on": bool(bot),
+                         "issues": sync.con.execute("SELECT * FROM threshold_issues ORDER BY line").fetchall()}, "bot_url": os.environ.get("TELEGRAM_BOT_URL", ""),
                "url": lambda **kw: "/?" + urlencode({k: v for k, v in ({**request.query_params, **kw}).items()
                                                      if v not in ("", None, False) and k not in ("notice", "say")})}
         if run and run["status"] != "running":
@@ -197,7 +199,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/call/{call_id}", response_class=HTMLResponse)
     async def call(request: Request, call_id: int):
-        return pages.TemplateResponse(request, "call.html", {"c": db.api_call(sync.con, call_id)})
+        return pages.TemplateResponse(request, "call.html", {"c": sync.con.execute("SELECT * FROM api_log WHERE id = ?", (call_id,)).fetchone()})
 
     @app.get("/rows.csv")
     async def rows_csv(request: Request, format: str = ""):

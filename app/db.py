@@ -215,10 +215,6 @@ def sent_checks(con: sqlite3.Connection, run_id: int) -> dict[str, dict[str | No
     return out
 
 
-def mismatch_rows(con: sqlite3.Connection, run_id: int) -> int:
-    return con.execute("SELECT count(*) FROM rows WHERE run_id = ? AND check_result != 'ok'", (run_id,)).fetchone()[0]
-
-
 def units_sent(con: sqlite3.Connection, run_id: int) -> int:
     """Pieces sent: each size counts once, though several barcodes may add up to it."""
     return con.execute("SELECT coalesce(sum(s), 0) FROM (SELECT max(sent_amount) AS s FROM rows WHERE run_id = ? "
@@ -234,10 +230,6 @@ def card_sizes(con: sqlite3.Connection, barcode: str, market: str = "wb") -> lis
 def rows_for(con: sqlite3.Connection, run_id: int, barcodes: list[str]) -> list[sqlite3.Row]:
     return con.execute(f"SELECT * FROM rows WHERE run_id = ? AND barcode IN ({', '.join('?' * len(barcodes))}) "
                        "ORDER BY line", (run_id, *barcodes)).fetchall()
-
-
-def api_call(con: sqlite3.Connection, call_id: int) -> sqlite3.Row | None:
-    return con.execute("SELECT * FROM api_log WHERE id = ?", (call_id,)).fetchone()
 
 
 def api_log(con: sqlite3.Connection, market: str = "", status: str = "", limit: int = 200) -> list[sqlite3.Row]:

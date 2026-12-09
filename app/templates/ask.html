@@ -1,0 +1,30 @@
+{#- Side panel: questions to the assistant about the runs. Answers come from the read-only tools, see assistant/. -#}
+<button class="btn close" type="button" data-close aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div class="pc ask">
+  <h2>Спросить</h2>
+  {%- if not on %}
+  <p>Ассистент выключен: для него нужен ключ <code>ANTHROPIC_API_KEY</code>. Те же инструменты доступны через MCP-сервер, см. README.</p>
+  {%- else %}
+  <p class="dim small">Ответ по данным последней синхронизации: модель читает прогоны, строки, журнал API и задания и ничего не меняет. Осталось вопросов в этот час: <b>{{ left }} из {{ hourly }}</b>. Готовый вопрос после первого ответа не тратит лимит.</p>
+  <div class="presets">
+    {%- for p in presets %}
+    <button class="btn" hx-post="/ask" hx-vals='{"q": {{ p|tojson }}}' hx-target="#side" hx-disabled-elt=".ask button">{{ p }}</button>
+    {%- endfor %}
+  </div>
+  <form hx-post="/ask" hx-target="#side" hx-disabled-elt=".ask button">
+    <input name="q" maxlength="500" placeholder="Свой вопрос" value="{{ question if not said }}" aria-label="Вопрос">
+    <button class="btn primary">Спросить</button>
+  </form>
+  <p class="thinking dim small">Модель читает данные, обычно 5–15 секунд…</p>
+  {%- if said %}
+  <div class="said"><b>{{ question }}</b><p>{{ said.text }}</p>
+    <span class="dim small">{% if said.steps %}{{ said.model }} · {{ plural(said.steps, 'шаг', 'шага', 'шагов') }}{% if said.tools %} · {{ said.tools }}{% endif %}{% if said.cost %} · ${{ '%.4f'|format(said.cost) }} · {{ said.seconds }} с{% elif said.steps %} · сохранённый ответ{% endif %}{% endif %}</span></div>
+  {%- endif %}
+  {%- if recent %}
+  <h3>Последние вопросы</h3>
+  {%- for a in recent if not said or a.question != question %}
+  <div class="said"><b>{{ a.question }}</b><p>{{ a.answer }}</p><span class="dim small">{{ a.model }} · {{ a.tools or 'без инструментов' }} · ${{ '%.4f'|format(a.cost) }}{% if a.source == 'telegram' %} · из бота{% endif %}</span></div>
+  {%- endfor %}
+  {%- endif %}
+  {%- endif %}
+</div>

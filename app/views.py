@@ -113,7 +113,7 @@ def tab_counts(con, run) -> dict:
     whs, checks = db.warehouses(con, run["id"]), db.sent_checks(con, run["id"])
     unconfirmed = {c for parts in checks.values() for c in parts if c not in ("ok", None)}
     return {"all": run["total_rows"], "problems": sum(run[b] or 0 for b in PROBLEMS),
-            "mismatch": db.mismatch_rows(con, run["id"]), "whs": whs, "checks": checks,
+            "mismatch": sum(n for parts in checks.values() for c, n in parts.items() if c not in ("ok", None)), "whs": whs, "checks": checks,
             "mismatch_label": "Не подтверждено API" if len(unconfirmed) > 1 else {"write_failed": "Не записано",
                 "read_failed": "Не проверено API"}.get(next(iter(unconfirmed), "mismatch"), "Не сошлось с API"),
             "warehouses": {w["warehouse"]: w for w in whs if not w["unknown"]}}

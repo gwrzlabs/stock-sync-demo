@@ -12,6 +12,7 @@ data/codes.txt
 .pytest_cache/
 .ruff_cache/
 .vercel/
+/out/
 .claude/settings.local.json
 # local working notes
 docs/handoff.md

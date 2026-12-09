@@ -172,3 +172,12 @@ td.code { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 .steps li::before { position: absolute; left: 0; top: 6px; font-weight: 700; }
 .steps li.ok::before { content: "✓"; color: var(--ok); } .steps li.no::before { content: "✕"; color: var(--err); }
 .steps li.wait::before { content: "…"; color: var(--muted); }
+/* «Спросить» panel */
+.ask .presets { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 12px 0; }
+.ask .presets .btn { text-align: left; }
+.ask form { display: flex; gap: 6px; }
+.ask form input { flex: 1; }
+.ask .thinking { display: none; }
+.ask:has(.htmx-request) .thinking, .ask:has(button[disabled]) .thinking { display: block; }
+.ask .said { border-top: 1px solid var(--line); padding: 10px 0; }
+.ask .said p { white-space: pre-wrap; margin: 4px 0 6px; }

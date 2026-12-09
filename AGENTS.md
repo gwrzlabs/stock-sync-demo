@@ -14,9 +14,9 @@ Stock sync and FBS orders for WB and Ozon against mock APIs, with a dashboard, a
 - If a requirement names something the code does not handle, ask. Don't call it out of scope.
 
 **Code**
-- Few folders, one job each: `core/` (rules, no I/O, clock or network), `markets/` (WB and Ozon API clients), `mock/`, `app/` (dashboard, sync), `bot/` (Telegram bot, Sheets; uses `core/` and `app/` modules, never the dashboard's routes or templates), `assistant/`, `tests/`, `tools/`, `docs/`. Ask before adding a folder or a root file.
-- Files up to 300 lines. Product code stays under 1,500 lines; mocks and tests are counted apart. Going 10 to 20% over is allowed only when nothing else can be cut, with the reason in `docs/decisions.md`.
-- Prefer deleting code to adding it. No secrets in code, logs, commits or prompts.
+- Few folders, one job each: `core/` (rules, no I/O, clock or network), `markets/` (WB and Ozon API clients), `mock/`, `app/` (dashboard, sync), `bot/` (Telegram bot, Sheets; uses `core/`, `app/` and `assistant/` modules, never the dashboard's routes or templates), `assistant/` (Claude tools, the question loop, MCP server), `tests/`, `tools/`, `docs/`. Ask before adding a folder or a root file.
+- Files up to 300 lines. Product code (`core/`, `markets/`, `app/`, `bot/`) stays under 1,500 lines; mocks and tests are counted apart, and `assistant/` has its own 400. Going 10 to 20% over is allowed only when nothing else can be cut, with the reason in `docs/decisions.md`.
+- Prefer deleting code to adding it. No secrets in code, logs, commits or prompts. Questions from the dashboard and the bot are rationed (`ASSISTANT_HOURLY`), every Anthropic API call is logged with its cost, and the benchmark asks before it spends.
 
 **Tests**
 - Run `.venv/bin/pytest` and `.venv/bin/ruff check` after every change. A bug gets a failing test before the fix.

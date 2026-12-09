@@ -19,6 +19,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import db
 from app.sync import Settings, Sync
+from assistant import agent
 from core import stock
 from mock import ozon, server
 from mock.data import write_codes_file, write_stocks_file
@@ -55,6 +56,10 @@ async def build(state: str, folder: Path) -> None:
         await sync.run_once()
     if state == "full":  # the supply assembled once: orders in every state
         await sync.assemble()
+        sync.con.execute(agent.TABLE)  # two saved answers, for the «Спросить» panel's layout only (no API call is made)
+        for q, a, tools_used, cost in SAMPLE_ASKS:
+            sync.con.execute("INSERT INTO asks VALUES (NULL, ?, 'dashboard', ?, ?, ?, 3, ?, 4000, 300, ?, 6.2, '1,2', 1)",
+                             (db.now(), q, a, agent.MODEL, tools_used, cost))
     elif state == "running":
         await sync.run_once()
         db.start_run(sync.con)
@@ -71,6 +76,14 @@ async def build(state: str, folder: Path) -> None:
     await sync.close()
 
 
+SAMPLE_ASKS = [
+    ("Почему часть строк не отправлена?", ("В прогоне 1 не отправлены 49 строк из 1 579. Ошибка в остатке: 20 строк, например "
+     "строка 14 с остатком «-3». Дубли с разными остатками: 10 строк. Неизвестный баркод: 8, неизвестный склад: 3. "
+     "Ещё 319 строк относятся к закрытому складу Юг."), "run_summary, api_log", 0.0012),
+    ("Какие задания WB ждут код маркировки?", ("Ждут код 4 задания: 4100000084, 4100000091, 4100000097 и 4100000102. "
+     "В файле кодов нет кодов с их GTIN, поэтому в поставку они не добавлены."), "orders_status", 0.0006)]
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -82,7 +95,8 @@ def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> l
     port = free_port()
     env = {"DB_PATH": str(folder / "app.sqlite"), "STOCKS_FILE": str(folder / "stocks.csv"), "WB_TOKEN": "demo",
            "CODES_FILE": str(folder / "codes.txt"), "OZON_API_KEY": "demo",
-           "PATH": "/usr/bin:/bin", **({"DEMO": "1"} if demo else {})}
+           "PATH": "/usr/bin:/bin", **({"DEMO": "1"} if demo else {}),
+           **({"ANTHROPIC_API_KEY": "layout-only"} if state == "full" and not demo else {})}
     proc = subprocess.Popen([str(ROOT / ".venv/bin/uvicorn"), "app.main:create_app", "--factory", "--port",
                              str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     problems = []
@@ -142,6 +156,10 @@ def extras(page, base: str, shot: Path, size: str) -> None:
     page.locator("#table tr[data-side]").first.click()
     page.wait_for_selector("#side .pc .steps")
     snap("order")
+    page.goto(base + "/")
+    page.locator('a[data-side="/ask"]').click()
+    page.wait_for_selector("#side .ask .said")
+    snap("ask")
     page.goto(base + "/?view=log")
     page.locator("#table tr[data-side] .st-temporary").first.click()
     page.wait_for_selector("#side .pc .body")

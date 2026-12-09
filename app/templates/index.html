@@ -84,6 +84,7 @@
         {%- if demo %}<div class="item off">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в демо выключено, в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></div>
         {%- else %}<form method="post" action="/catalog"><button class="item">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></button></form>{% endif %}
         {%- if sheet.url %}<a class="item" href="{{ sheet.url }}" target="_blank" rel="noopener">{{ icon('book') }}<span><span>Открыть Google Таблицу</span><span class="dim small">листы «Остатки», «Проблемы» и «Пороги», только просмотр</span></span></a>{% endif %}
+        {%- if bot_url %}<a class="item" href="{{ bot_url }}" target="_blank" rel="noopener">{{ icon('box') }}<span><span>Открыть бота в Telegram</span><span class="dim small">/stock, /last, /orders</span></span></a>{% endif %}
         {%- if rows is defined %}<hr>
         {% set csv = url(limit='', view=view)|replace('/?', '/rows.csv?', 1) %}
         <a class="item" href="{{ csv }}" download>{{ icon('down') }}<span><span>Скачать CSV</span><span class="dim small">{{ plural(total or 0, 'строка', 'строки', 'строк') }} этого вида</span></span></a>
@@ -113,6 +114,8 @@
   <a href="/?view=supply" class="{{ 'on' if view == 'supply' }}">Поставки<span>{{ oc.supply }}</span></a>
   <i></i>
   <a href="/?{{ mq }}view=log" class="{{ 'on' if view == 'log' }}">Журнал API{% if log_n is defined %}<span>{{ log_n }}</span>{% endif %}</a>
+  <i></i>
+  <a href="#ask" data-side="/ask" data-line="ask">Спросить</a>
 </nav>
 <div class="tools">
   {%- if ord %}

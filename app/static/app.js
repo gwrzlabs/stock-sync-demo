@@ -55,8 +55,8 @@
   let picked = null;
   function open(tr) {
     picked = tr.dataset.line;
-    $$("#table tr.on").forEach(t => t.classList.remove("on")); tr.classList.add("on");
-    tr.scrollIntoView({ block: "nearest" });
+    $$("#table tr.on").forEach(t => t.classList.remove("on"));
+    if (tr.tagName === "TR") { tr.classList.add("on"); tr.scrollIntoView({ block: "nearest" }); }
     htmx.ajax("GET", tr.dataset.side, { target: "#side", swap: "innerHTML" }).then(() => {
       $("#main").classList.add("split"); $("#side").hidden = false; times($("#side"));
     });
@@ -113,6 +113,8 @@
         () => toast(`Скопировано в формате файла: строк ${t.trim().split("\n").length - 1}.`), () => toast("Браузер не дал доступ к буферу обмена.")));
       return;
     }
+    const ask = e.target.closest("a[data-side]");
+    if (ask) { e.preventDefault(); open(ask); return; }
     const tr = e.target.closest("#table tr[data-side]");
     if (tr && !e.target.closest("a")) open(tr);
   });

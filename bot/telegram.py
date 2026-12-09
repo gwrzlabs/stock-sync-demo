@@ -9,17 +9,19 @@ from fastapi import APIRouter, Request
 
 from app import db, orders
 from app.sync import NAMES, Sync
+from assistant import agent
 from core.words import number as n
 from markets.http import Api, ApiError, status_kind
 
 HELP = ("Команды:\n/stock артикул или баркод: остатки по складам из последней синхронизации\n"
-        "/last: итог последней синхронизации\n/orders: задания WB и коды маркировки")
+        "/last: итог последней синхронизации\n/orders: задания WB и коды маркировки\n"
+        "/ask вопрос: ответ ИИ-ассистента по данным (только в разрешённых чатах)")
 CHECK = {"ok": "подтверждено", "mismatch": "не сошлось", "write_failed": "не записано", "read_failed": "не проверено"}
 
 
 class Bot:
     def __init__(self, sync: Sync, token: str, chats: set[int], link: str, http: httpx.AsyncClient | None = None):
-        self.sync, self.con, self.chats, self.link = sync, sync.con, chats, link
+        self.sync, self.con, self.chats, self.link, self.ai = sync, sync.con, chats, link, agent.client()
         self.api = Api(http or httpx.AsyncClient(timeout=40), f"https://api.telegram.org/bot{token}", {},
                        lambda call: db.log_call(sync.con, "telegram", None, call))
 
@@ -66,10 +68,8 @@ class Bot:
                 text += (f" Строк в файле {n(run['total_rows'])}: отправлено {n(run['sent'])}, закрытый склад "
                          f"{n(run['closed_warehouse'])}, не отправлено {n(run['total_rows'] - run['sent'] - run['closed_warehouse'])}.")
                 text += f" Не подтверждено API: {run['mismatches']}." if run["mismatches"] else ""
-            if run["error"]:
-                text += f" {run['error']}."
-            statuses = db.status_counts(self.con, run["id"])
-            out.append(text + " API: " + ", ".join(f"{s['status'] or 'нет ответа'} ×{s['n']}" for s in statuses))
+            text += f" {run['error']}." if run["error"] else ""
+            out.append(text + " API: " + ", ".join(f"{s['status'] or 'нет ответа'} ×{s['n']}" for s in db.status_counts(self.con, run["id"])))
         return "\n\n".join(out) + (f"\n\nПанель: {self.link}" if self.link else "")
 
     def orders(self) -> str:
@@ -108,8 +108,15 @@ class Bot:
 
     async def handle(self, update: dict) -> None:
         msg = update.get("message") or {}
-        if msg.get("text") and msg.get("chat", {}).get("id") is not None:
-            await self.call("sendMessage", {"chat_id": msg["chat"]["id"], "text": self.answer(msg["text"])})
+        chat, text = msg.get("chat", {}).get("id"), msg.get("text") or ""
+        if text and chat is not None:
+            await self.call("sendMessage", {"chat_id": chat, "text": await self.reply(chat, text)})
+
+    async def reply(self, chat: int, text: str) -> str:
+        cmd, _, question = text.strip().partition(" ")
+        if cmd.split("@")[0].lower() == "/ask":
+            return await agent.from_chat(self.con, self.ai, chat in self.chats, question)
+        return self.answer(text)
 
     async def after_sync(self) -> None:
         for text in self.alerts():
