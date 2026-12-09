@@ -1,7 +1,9 @@
 """Questions about runs, answered by Claude through the read-only tools: the Messages API, our own loop of at most six
-steps, every call in api_log with its tokens and cost. Paid questions are rationed per hour; a preset question is
-answered once per sync and then served from the saved answer."""
+steps, every call in api_log with its tokens and cost. A preset question is answered once per sync and then served
+from the saved answer. When the last hour's answers cost more than BUDGET, the assistant pauses and says for how long."""
 
+import calendar
+import math
 import os
 import sqlite3
 import time
@@ -14,7 +16,7 @@ from assistant import tools
 from markets.http import ApiCall
 
 MODEL = os.environ.get("ASSISTANT_MODEL", "claude-haiku-5-5")
-HOURLY = int(os.environ.get("ASSISTANT_HOURLY", "5"))
+BUDGET = float(os.environ.get("ASSISTANT_BUDGET", "0.02"))  # $ an hour, dashboard and bot together: about ten Haiku answers
 STEPS = 6
 MAX_TOKENS = 2048  # per step, thinking included
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-opus-5-5": (4.00, 20.00), "claude-sonnet-5-5": (2.00, 10.00)}  # $ per 1M in, out
@@ -48,10 +50,19 @@ def client() -> anthropic.AsyncAnthropic | None:
     return anthropic.AsyncAnthropic(max_retries=0, timeout=60) if os.environ.get("ANTHROPIC_API_KEY") else None
 
 
-def left(con: sqlite3.Connection) -> int:
+def pause(con: sqlite3.Connection) -> int:
+    """Minutes until the assistant answers again: 0 while the last hour's answers cost less than BUDGET. Visitors see
+    no limit; this only stops someone who sends question after question from running up the bill."""
     con.execute(TABLE)
-    hour_ago = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - 3600))
-    return max(0, HOURLY - con.execute("SELECT count(*) FROM asks WHERE paid = 1 AND at >= ?", (hour_ago,)).fetchone()[0])
+    now = time.time()
+    spent = [(calendar.timegm(time.strptime(r["at"], "%Y-%m-%dT%H:%M:%SZ")), r["cost"]) for r in con.execute(
+        "SELECT at, cost FROM asks WHERE paid = 1 AND at >= ? ORDER BY at", (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600)),))]
+    total = sum(cost for _, cost in spent)
+    for at, cost in spent if total >= BUDGET else []:  # answers leave the hour oldest first
+        total -= cost
+        if total < BUDGET:
+            return max(1, math.ceil((at + 3600 - now) / 60))
+    return 0
 
 
 def recent(con: sqlite3.Connection, n: int = 6) -> list[sqlite3.Row]:
@@ -60,7 +71,7 @@ def recent(con: sqlite3.Connection, n: int = 6) -> list[sqlite3.Row]:
 
 
 async def answer(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, question: str, source: str) -> Answer:
-    """The rationed entry point for the dashboard and the bot."""
+    """The entry point for the dashboard and the bot: saved preset answers, the spending pause, the answer."""
     question = question.strip()[:500]
     if not api:
         return Answer("Ассистент выключен: не задан ANTHROPIC_API_KEY.")
@@ -69,8 +80,8 @@ async def answer(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, 
     if question in PRESETS and (saved := con.execute("SELECT * FROM asks WHERE question = ? AND runs = ? AND paid = 1 "
                                                      "ORDER BY id DESC", (question, runs)).fetchone()):
         return Answer(saved["answer"], saved["model"], saved["steps"], saved["tools"], 0, 0, 0.0, 0.0)
-    if not left(con):
-        return Answer(f"Лимит исчерпан: не больше {HOURLY} вопросов в час. Готовые вопросы после ответа бесплатны.")
+    if wait := pause(con):
+        return Answer(f"Ассистент взял паузу: за последний час вопросов было много. Он снова ответит примерно через {wait} мин.")
     out = await ask(con, api, question)
     con.execute("INSERT INTO asks (at, source, question, answer, model, steps, tools, tokens_in, tokens_out, cost, seconds, runs, paid) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)", (db.now(), source, question, out.text, out.model, out.steps,

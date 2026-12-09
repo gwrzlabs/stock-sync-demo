@@ -105,19 +105,20 @@ async def test_a_failed_call_ends_the_answer_and_is_in_the_log(synced):
     assert row["status"] == 529 and "overloaded" in row["body"]
 
 
-async def test_the_hourly_limit_and_saved_preset_answers(synced, monkeypatch):
-    monkeypatch.setattr(agent, "HOURLY", 2)
+async def test_saved_preset_answers_and_the_spending_pause(synced, monkeypatch):
+    monkeypatch.setattr(agent, "BUDGET", 0.0003)  # the scripted model's answer costs $0.00015: two fit in an hour
     model = Model([])
     assert (await agent.answer(synced.con, None, "?", "dashboard")).text.startswith("Ассистент выключен")
     first = await agent.answer(synced.con, model, agent.PRESETS[0], "dashboard")
     again = await agent.answer(synced.con, model, agent.PRESETS[0], "telegram")
     assert again.text == first.text and again.cost == 0 and len(model.requests) == 1
+    assert agent.pause(synced.con) == 0
     await agent.answer(synced.con, model, "Свой вопрос", "dashboard")
-    assert agent.left(synced.con) == 0
-    assert (await agent.answer(synced.con, model, "Ещё один", "dashboard")).text.startswith("Лимит исчерпан")
-    assert len(model.requests) == 2
-    await synced.run_once()  # a new sync: the preset is answered again, and that costs a question
-    assert (await agent.answer(synced.con, model, agent.PRESETS[0], "dashboard")).text.startswith("Лимит исчерпан")
+    assert agent.pause(synced.con) == 60  # both answers are seconds old: the first leaves the hour in about 60 min
+    paused = await agent.answer(synced.con, model, "Ещё один", "dashboard")
+    assert paused.text.startswith("Ассистент взял паузу") and "60 мин" in paused.text and len(model.requests) == 2
+    synced.con.execute("UPDATE asks SET at = '2000-01-01T00:00:00Z' WHERE question = ?", (agent.PRESETS[0],))
+    assert agent.pause(synced.con) == 0  # the oldest answer left the hour: the rest is under budget
 
 
 async def test_bot_ask_is_for_allowed_chats_only(synced):
@@ -144,7 +145,7 @@ async def test_the_ask_panel_renders_with_and_without_a_key(tmp_path, monkeypatc
                               codes_file=tmp_path / "codes.txt"))
     page = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://app")
     panel = (await page.get("/ask")).text
-    assert agent.PRESETS[0] in panel and f"{agent.HOURLY} из {agent.HOURLY}" in panel
+    assert agent.PRESETS[0] in panel and "из 5" not in panel
 
 
 async def test_the_mcp_server_answers_over_stdio(synced):

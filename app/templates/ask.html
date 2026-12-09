@@ -5,7 +5,7 @@
   {%- if not on %}
   <p>Ассистент выключен: для него нужен ключ <code>ANTHROPIC_API_KEY</code>. Те же инструменты доступны через MCP-сервер, см. README.</p>
   {%- else %}
-  <p class="dim small">Ответ по данным последней синхронизации: модель читает прогоны, строки, журнал API и задания и ничего не меняет. Осталось вопросов в этот час: <b>{{ left }} из {{ hourly }}</b>. Готовый вопрос после первого ответа не тратит лимит.</p>
+  <p class="dim small">Ответ по данным последней синхронизации: модель читает прогоны, строки, журнал API и задания и ничего не меняет.</p>
   <div class="presets">
     {%- for p in presets %}
     <button class="btn" hx-post="/ask" hx-vals='{"q": {{ p|tojson }}}' hx-target="#side" hx-disabled-elt=".ask button">{{ p }}</button>

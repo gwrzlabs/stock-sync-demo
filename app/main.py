@@ -27,9 +27,9 @@ from bot.telegram import Bot
 from core.stock import HEADER
 from core.words import plural
 from markets.http import ApiError, status_kind
+from mock import live
 from mock import ozon as ozon_mock
 from mock import server as wb_mock
-from mock.data import write_codes_file, write_stocks_file
 
 HERE = Path(__file__).parent
 RESET_EVERY = 3600
@@ -41,17 +41,15 @@ ORDER_VIEWS = ("orders", "codes", "supply")
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     seed = int(os.environ.get("MOCK_SEED", "42"))
-    mocks = {"wb": wb_mock.create_app(seed, token=settings.token), "ozon": ozon_mock.create_app(seed, settings.ozon_api_key)}
+    clock = os.environ.get("MOCK_LIVE") == "1"  # demo data that follows the clock, the same on every copy (mock/live.py)
+    mocks = {"wb": wb_mock.create_app(seed, token=settings.token, live=clock), "ozon": ozon_mock.create_app(seed, settings.ozon_api_key, clock)}
     http = None
     if os.environ.get("USE_MOCK", "1") == "1":
         both = ozon_mock.together(mocks["wb"], mocks["ozon"])
         http = httpx.AsyncClient(transport=httpx.ASGITransport(app=both), timeout=30)
         settings = replace(settings, content_url="http://mock/wb", marketplace_url="http://mock/wb", ozon_url="http://mock/ozon",
                            ozon_client_id=settings.ozon_client_id or "demo", ozon_api_key=settings.ozon_api_key or "demo")
-        if not settings.stocks_file.exists():
-            write_stocks_file(settings.stocks_file, seed)
-        if not settings.codes_file.exists():
-            write_codes_file(settings.codes_file, seed)
+        live.files(settings.stocks_file, settings.codes_file, seed, clock)
     sync = Sync(settings, http)
     sheets, bot = Sheets.from_env(sync), Bot.from_env(sync)
     sync.after += [hook.after_sync for hook in (sheets, bot) if hook]  # Sheets first: alerts use the thresholds it reads
@@ -64,6 +62,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await asyncio.sleep(RESET_EVERY)
             for mock in mocks.values():
                 mock.state.mock.reset()
+            if clock:  # the morning's new file; never in real mode, where the stocks file is the seller's
+                live.files(settings.stocks_file, settings.codes_file, seed, clock)
 
     @asynccontextmanager
     async def lifespan(_):
@@ -106,8 +106,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     async def page(request: Request):
-        if demo and not db.last_run(sync.con):  # a fresh serverless instance has an empty /tmp: sync once first
-            await sync.run_once()
+        if demo and (not (last := db.last_run(sync.con)) or last["started_at"] < live.iso(time.time() - 1800)):
+            await sync.run_once()  # a fresh serverless copy has an empty /tmp; one idle for 30 min catches up with the clock
         f = views.filters(request)
         m = f["m"] = f["m"] if f["m"] in settings.markets else "wb"
         run, shown = db.last_run(sync.con, m), db.data_run(sync.con, m)
@@ -226,7 +226,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 if os.environ.get("VERCEL"):  # Vercel imports `app` from here; /tmp is a function's only writable folder
     for key, value in {"DEMO": "1", "DB_PATH": f"{tempfile.gettempdir()}/app.sqlite",
-                       "STOCKS_FILE": f"{tempfile.gettempdir()}/stocks.csv", "CODES_FILE": f"{tempfile.gettempdir()}/codes.txt",
+                       "STOCKS_FILE": f"{tempfile.gettempdir()}/stocks.csv", "CODES_FILE": f"{tempfile.gettempdir()}/codes.txt", "MOCK_LIVE": "1",
                        "WB_TOKEN": secrets.token_hex(16), "OZON_API_KEY": secrets.token_hex(16)}.items():
         os.environ.setdefault(key, value)
     app = create_app()

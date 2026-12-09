@@ -115,14 +115,16 @@ def make_orders(cards: list[dict], seed: int) -> list[dict]:
     pool = sellable(cards)
     marked = [p for p in pool if p[0]["subjectName"] in MARKED]
     picks = rng.sample(marked, 16) + rng.sample([p for p in pool if p not in marked], 24)
-    orders = []
-    for i, (card, size) in enumerate(picks):
-        orders.append({"id": 4_100_000_000 + i * 7, "rid": f"mock-{i:04d}", "orderUid": f"mock-uid-{i:04d}", "article": card["vendorCode"],
-                       "nmId": card["nmID"], "chrtId": size["chrtID"], "skus": [size["skus"][0]],
-                       "warehouseId": WAREHOUSES[0 if i % 6 else 1]["id"], "price": rng.randint(9, 60) * 100, "convertedPrice": 0,
-                       "currencyCode": 643, "cargoType": 1, "deliveryType": "fbs", "isZeroOrder": False,
-                       "requiredMeta": ["sgtin"] if card["subjectName"] in MARKED else [], "supplyId": "", "createdAt": ""})
-    return orders
+    return [wb_order(4_100_000_000 + i * 7, card, size, i % 6 == 0, rng.randint(9, 60) * 100) for i, (card, size) in enumerate(picks)]
+
+
+def wb_order(order_id: int, card: dict, size: dict, south: bool, price: int, created: str = "") -> dict:
+    """One new FBS order in the WB shape. south: from the Юг warehouse, else Север."""
+    return {"id": order_id, "rid": f"mock-{order_id}", "orderUid": f"mock-uid-{order_id}", "article": card["vendorCode"],
+            "nmId": card["nmID"], "chrtId": size["chrtID"], "skus": [size["skus"][0]],
+            "warehouseId": WAREHOUSES[1 if south else 0]["id"], "price": price, "convertedPrice": 0,
+            "currencyCode": 643, "cargoType": 1, "deliveryType": "fbs", "isZeroOrder": False,
+            "requiredMeta": ["sgtin"] if card["subjectName"] in MARKED else [], "supplyId": "", "createdAt": created}
 
 
 def code_for(barcode: str, rng: random.Random) -> str:

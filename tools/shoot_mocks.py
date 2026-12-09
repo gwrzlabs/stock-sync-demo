@@ -11,14 +11,14 @@ only = sys.argv[2] if len(sys.argv) > 2 else ""
 (folder / "shots").mkdir(exist_ok=True)
 bad = 0
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = p.chromium.launch(channel="chrome")
     for mock in sorted(folder.glob(f"{only}*.html")):
         for scheme in ("light", "dark"):
             page = browser.new_page(viewport={"width": 1440, "height": 900}, color_scheme=scheme)
             errors: list[str] = []
             page.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
             page.goto(mock.as_uri())
-            page.wait_for_timeout(300)
+            page.wait_for_timeout(600)
             overflow = page.evaluate("document.documentElement.scrollWidth - innerWidth")
             page.screenshot(path=folder / "shots" / f"{mock.stem}-{scheme}.png")
             bad += bool(errors or overflow > 0)

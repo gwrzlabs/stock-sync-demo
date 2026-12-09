@@ -4,6 +4,7 @@ Failures come from per-route call counters, not from the clock, so a run after r
 sees the same sequence. See FAILURES.
 """
 
+import time
 import uuid
 from collections import Counter
 from datetime import UTC, datetime, timedelta
@@ -11,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
+from mock import live
 from mock.data import WAREHOUSES, lost_chrt_ids, make_cards, make_orders, rejected_code
 
 MAX_STOCKS = 1000
@@ -31,8 +33,8 @@ def created(start: datetime, i: int) -> str:
 
 
 class State:
-    def __init__(self, seed: int):
-        self.seed = seed
+    def __init__(self, seed: int, live: bool = False):
+        self.seed, self.live = seed, live
         self.reset()
 
     def reset(self) -> None:
@@ -43,10 +45,22 @@ class State:
         self.calls: Counter[str] = Counter()
         self.writes: Counter[int] = Counter()
         start = datetime.now(UTC)
-        self.orders = {o["id"]: o | {"createdAt": created(start, i)} for i, o in enumerate(make_orders(self.cards, self.seed))}
+        self.orders = {} if self.live else {o["id"]: o | {"createdAt": created(start, i)}
+                                            for i, o in enumerate(make_orders(self.cards, self.seed))}
         self.supplies: dict[str, list[int]] = {}
         self.codes: dict[int, list[str]] = {}
         self.rejected = rejected_code(self.seed)
+
+    def new(self) -> list[dict]:
+        """Orders not in a supply. Live: the clock's orders of the last 24 hours (mock/live.py)."""
+        if self.live:
+            self.orders |= {o["id"]: o for o in live.wb_orders(self.cards, self.seed, time.time()) if o["id"] not in self.orders}
+            self.orders = {k: o for k, o in self.orders.items() if o["createdAt"] >= live.iso(time.time() - live.KEEP)}
+        taken = {o for ids in self.supplies.values() for o in ids}
+        return [o for oid, o in self.orders.items() if oid not in taken]
+
+    def refuses(self, code: str) -> bool:
+        return live.refused(code) if self.live else code == self.rejected
 
     def planned_failure(self, route: str) -> int | None:
         self.calls[route] += 1
@@ -71,11 +85,11 @@ def failure(status: int) -> JSONResponse:
     return problem(status, "planned mock failure")
 
 
-def create_app(seed: int = 42, token: str = "", photo_base: str = "/wb") -> FastAPI:
+def create_app(seed: int = 42, token: str = "", photo_base: str = "/wb", live: bool = False) -> FastAPI:
     """token: when set, API calls must send exactly it, so the public demo's mock is not writable by others.
     photo_base: photo URLs are relative to the dashboard's host, where the mock is mounted."""
     app = FastAPI(title="WB mock", docs_url=None, redoc_url=None, openapi_url=None)
-    state = State(seed)
+    state = State(seed, live)
     app.state.mock = state
 
     @app.middleware("http")
@@ -136,8 +150,7 @@ def create_app(seed: int = 42, token: str = "", photo_base: str = "/wb") -> Fast
 
     @app.get("/api/v3/orders/new")
     async def new_orders():
-        taken = {o for ids in state.supplies.values() for o in ids}
-        return {"orders": [o for oid, o in state.orders.items() if oid not in taken]}
+        return {"orders": state.new()}
 
     @app.post("/api/v3/supplies", status_code=201)
     async def create_supply(request: Request):
@@ -167,7 +180,7 @@ def create_app(seed: int = 42, token: str = "", photo_base: str = "/wb") -> Fast
         if not any(order_id in ids for ids in state.supplies.values()):
             return problem(409, "order is not in a supply")
         codes = (await request.json()).get("sgtins") or []
-        if not codes or state.rejected in codes:
+        if not codes or any(state.refuses(c) for c in codes):
             return problem(400, "code is withdrawn from circulation" if codes else "sgtins is required")
         state.codes.setdefault(order_id, []).extend(c for c in codes if c not in state.codes.get(order_id, []))
         return Response(status_code=204)

@@ -14,8 +14,7 @@ def router(con: sqlite3.Connection, pages: Jinja2Templates) -> APIRouter:
     r, api = APIRouter(), agent.client()
 
     def panel(request: Request, said: agent.Answer | None = None, question: str = ""):
-        return pages.TemplateResponse(request, "ask.html", {"on": bool(api), "presets": agent.PRESETS, "left": agent.left(con),
-                                                            "hourly": agent.HOURLY, "model": agent.MODEL, "said": said,
+        return pages.TemplateResponse(request, "ask.html", {"on": bool(api), "presets": agent.PRESETS, "model": agent.MODEL, "said": said,
                                                             "question": question, "recent": agent.recent(con)})
 
     @r.get("/ask", response_class=HTMLResponse)

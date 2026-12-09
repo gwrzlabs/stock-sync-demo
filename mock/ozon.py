@@ -3,12 +3,14 @@ Each WB size is one Ozon product (Ozon's stock call has no size field). Shapes f
 and the Go client diphantxm/ozon-api-client. Failures repeat by call number, as in the WB mock."""
 
 import random
+import time
 from collections import Counter
 from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from mock import live
 from mock.data import make_cards, sellable
 from mock.server import created
 
@@ -34,8 +36,8 @@ def products(cards: list[dict]) -> list[dict]:
 
 
 class State:
-    def __init__(self, seed: int):
-        self.seed = seed
+    def __init__(self, seed: int, live: bool = False):
+        self.seed, self.live = seed, live
         self.reset()
 
     def reset(self) -> None:
@@ -46,17 +48,26 @@ class State:
         self.stocks: dict[int, dict[int, int]] = {w["warehouse_id"]: {} for w in WAREHOUSES}
         self.calls: Counter[str] = Counter()
         by_barcode = {b: p for p in self.products for b in p["barcodes"]}
+        self.cards, self.by_barcode = cards, by_barcode
+        self.picks = [s for _, s in sellable(cards) if s["skus"][0] in by_barcode]
         rng, start = random.Random(self.seed + 4), datetime.now(UTC)
-        picks = [s for _, s in sellable(cards) if s["skus"][0] in by_barcode]
-        self.postings = []
-        for i in range(12):
-            lines = [by_barcode[s["skus"][0]] for s in rng.sample(picks, 1 + (i % 4 == 0))]
-            self.postings.append({"posting_number": f"0{88_000_000 + i}-0001-1", "order_id": 5_000_000 + i, "status": "awaiting_packaging",
-                                  "in_process_at": created(start, i), "delivery_method": {
-                                      "id": 1, "name": "Доставка", "warehouse_id": WAREHOUSES[0 if i % 5 else 1]["warehouse_id"],
-                                      "warehouse": WAREHOUSES[0 if i % 5 else 1]["name"]},
-                                  "products": [{"sku": p["sku"], "offer_id": p["offer_id"], "name": p["name"],
-                                                "quantity": 1 + (i % 3 == 0), "price": "1990.00"} for p in lines]})
+        self.postings = [] if self.live else [self.posting(i, created(start, i), rng.sample(self.picks, 1 + (i % 4 == 0))) for i in range(12)]
+
+    def posting(self, i: int, at: str, sizes: list[dict]) -> dict:
+        lines = [self.by_barcode[s["skus"][0]] for s in sizes]
+        return {"posting_number": f"0{88_000_000 + i}-0001-1", "order_id": 5_000_000 + i, "status": "awaiting_packaging",
+                "in_process_at": at, "delivery_method": {"id": 1, "name": "Доставка", "warehouse_id": WAREHOUSES[0 if i % 5 else 1][
+                    "warehouse_id"], "warehouse": WAREHOUSES[0 if i % 5 else 1]["name"]},
+                "products": [{"sku": p["sku"], "offer_id": p["offer_id"], "name": p["name"],
+                              "quantity": 1 + (i % 3 == 0), "price": "1990.00"} for p in lines]}
+
+    def unfulfilled(self) -> list[dict]:
+        """Live: the clock's postings of the last 24 hours, the same on every copy (mock/live.py)."""
+        if not self.live:
+            return self.postings
+        return [self.posting(slot, live.iso(slot * live.OZON_EVERY),
+                             random.Random(f"ozon{self.seed}:{slot}").sample(self.picks, 1 + (slot % 4 == 0)))
+                for slot in live.ozon_slots(time.time())]
 
     def planned_failure(self, route: str) -> int | None:
         self.calls[route] += 1
@@ -69,9 +80,9 @@ def error(status: int, message: str) -> JSONResponse:
     return JSONResponse({"code": {400: 3, 401: 16, 404: 5, 429: 8}.get(status, 13), "message": message, "details": []}, status)
 
 
-def create_app(seed: int = 42, api_key: str = "") -> FastAPI:
+def create_app(seed: int = 42, api_key: str = "", live: bool = False) -> FastAPI:
     app = FastAPI(title="Ozon mock", docs_url=None, redoc_url=None, openapi_url=None)
-    state = State(seed)
+    state = State(seed, live)
     app.state.mock = state
 
     @app.middleware("http")
@@ -131,7 +142,8 @@ def create_app(seed: int = 42, api_key: str = "") -> FastAPI:
     async def unfulfilled():
         if status := state.planned_failure("postings"):
             return error(status, "internal error")
-        return {"result": {"postings": state.postings, "count": len(state.postings)}}
+        postings = state.unfulfilled()
+        return {"result": {"postings": postings, "count": len(postings)}}
 
     @app.post("/mock/reset")
     async def reset():
