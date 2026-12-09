@@ -15,7 +15,8 @@ from mock.server import created
 WAREHOUSES = [{"warehouse_id": 22_000_001, "name": "Север", "is_rfbs": False, "status": "created"},
               {"warehouse_id": 22_000_002, "name": "Юг", "is_rfbs": False, "status": "created"}]
 MAX_STOCKS = 100
-FAILURES = {"stocks": (429, 2, 50), "read": (503, 3, 50), "postings": (500, 10**9, 1)}  # route -> (status, first call, period): one of each a sync
+FAILURES = {"stocks": (429, 14, 50), "read": (503, 15, 50), "postings": (500, 10**9, 1)}  # (status, first call, period):
+# one of each from the second sync on (a sync makes 12 writes), so a fresh demo instance does not wait on them
 
 
 def products(cards: list[dict]) -> list[dict]:
