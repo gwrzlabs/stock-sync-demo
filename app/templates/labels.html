@@ -1,0 +1,11 @@
+{#- Order and code states in words, for the orders screens and the order panel. Keys are core.orders.OrderState and CodeState. -#}
+{%- set order_states = {'ready': 'Готово', 'found': 'Код найден', 'waiting': 'Ждёт код', 'rejected': 'Код отклонён', 'plain': 'Без маркировки'} -%}
+{%- set order_why = {
+  'ready': 'Задание в поставке, код прикреплён, API вернул его при проверке.',
+  'found': 'В файле кодов есть код с GTIN этого размера. Задание попадёт в поставку при сборке.',
+  'waiting': 'В файле кодов нет кода с GTIN этого размера. Без кода задание в поставку не идёт.',
+  'rejected': 'Задание в поставке, но код не принят. Нужен другой код.',
+  'plain': 'Товару не нужна маркировка.'} -%}
+{%- set code_states = {'attached': 'Прикреплён', 'found': 'Ждёт поставки', 'repeat': 'Повтор', 'no_order': 'Нет задания', 'rejected': 'Отклонён'} -%}
+{%- macro ostate(s) %}<span class="pill o-{{ s }}">{{ order_states[s] }}</span>{% endmacro -%}
+{%- macro cstate(s) %}<span class="pill c-{{ s }}">{{ code_states[s] }}</span>{% endmacro -%}

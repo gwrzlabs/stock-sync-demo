@@ -3,6 +3,7 @@
 __pycache__/
 data/*.sqlite*
 data/stocks.csv
+data/codes.txt
 /design/
 .claude/skills/unslop
 .claude/skills/plain-language

@@ -5,17 +5,22 @@ import contextlib
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 
-from app import db
+from app import db, orders
 from core import stock
 from core.stock import Check, SizeResult
-from wb.client import WB, ApiError, status_kind
+from markets.http import Api, ApiError, status_kind
+from markets.ozon import Ozon
+from markets.wb import WB
 
 INTERVALS = (1, 5, 15, 30, 60)  # auto-sync choices, in minutes
-STOPPED = {"cards": "Каталог не загрузился", "warehouses": "Список складов не загрузился"}
+NAMES = {"wb": "WB", "ozon": "Ozon"}
+STOPPED = {"cards": "Каталог не загрузился", "product/": "Каталог не загрузился", "warehouse": "Список складов не загрузился",
+           "orders/new": "Заказы не загрузились", "posting": "Заказы не загрузились"}
 
 
 def plain(exc: ApiError, what: str = "") -> str:
@@ -35,6 +40,10 @@ class Settings:
     marketplace_url: str
     token: str
     writable: frozenset[str]
+    ozon_url: str = ""  # empty: Ozon is off
+    ozon_client_id: str = ""
+    ozon_api_key: str = ""
+    codes_file: Path = Path("data/codes.txt")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -42,10 +51,16 @@ class Settings:
         return cls(Path(env("DB_PATH", "data/app.sqlite")), Path(env("STOCKS_FILE", "data/stocks.csv")),
                    env("WB_CONTENT_URL", "http://127.0.0.1:8000/wb"),
                    env("WB_MARKETPLACE_URL", "http://127.0.0.1:8000/wb"), env("WB_TOKEN", ""),
-                   frozenset(n.strip() for n in env("WRITE_WAREHOUSES", "Север").split(",") if n.strip()))
+                   frozenset(n.strip() for n in env("WRITE_WAREHOUSES", "Север").split(",") if n.strip()),
+                   env("OZON_URL", "http://127.0.0.1:8000/ozon"), env("OZON_CLIENT_ID", ""), env("OZON_API_KEY", ""),
+                   Path(env("CODES_FILE", "data/codes.txt")))
+
+    @property
+    def markets(self) -> tuple[str, ...]:
+        return ("wb", "ozon") if self.ozon_url else ("wb",)
 
 
-async def send(api: WB, warehouse_id: int, batch: dict[int, int]) -> tuple[dict[int, SizeResult], str | None]:
+async def send(api: Api, warehouse_id: int, batch: dict[int, int]) -> tuple[dict[int, SizeResult], str | None]:
     """Write one batch and read it back. A failure marks the batch instead of stopping the run."""
     try:
         await api.write_stocks(warehouse_id, batch)
@@ -67,35 +82,65 @@ class Sync:
         self.loop_task: asyncio.Task | None = None
         self.every = 5  # minutes between auto-sync runs
         self.next_at: float | None = None  # loop clock time of the next auto-sync run
+        self.after: list[Callable[[], Awaitable]] = []  # run after each sync: the Sheets export, then the bot's alerts
+        self.sheets_error = ""  # the last Sheets failure, shown in the dashboard
 
-    def api(self, run_id: int | None) -> WB:
-        self.http.headers["Authorization"] = self.settings.token
-        return WB(self.http, self.settings.content_url, self.settings.marketplace_url,
-                  lambda call: db.log_call(self.con, run_id, call), self.sleep)
+    def api(self, market: str = "wb", run_id: int | None = None) -> WB | Ozon:
+        s, log = self.settings, lambda call: db.log_call(self.con, market, run_id, call)
+        api = (Ozon(self.http, s.ozon_url, s.ozon_client_id, s.ozon_api_key, log, self.sleep) if market == "ozon" else
+               WB(self.http, s.content_url, s.marketplace_url, s.token, log, self.sleep))
+        api.refs = db.catalog_map(self.con, market, "chrt_id", "ref")
+        return api
 
-    async def refresh_catalog(self, api: WB | None = None) -> dict[str, int]:
-        api = api or self.api(None)
-        db.save_catalog(self.con, await api.catalog())
-        return db.catalog_map(self.con)
+    async def refresh_catalog(self, market: str = "wb", api: Api | None = None) -> None:
+        api = api or self.api(market)
+        db.save_catalog(self.con, market, await api.catalog())
+        api.refs = db.catalog_map(self.con, market, "chrt_id", "ref")
 
     async def run_once(self) -> int | None:
-        """Returns the run id, or None when a run is already going."""
+        """One sync of every marketplace. Returns the WB run id, or None when a sync is already going."""
         if self.lock.locked():
             return None
         async with self.lock:
-            return await self._run()
+            ids = await self._run()
+        for hook in self.after:
+            with contextlib.suppress(Exception):  # an alert or export failure never fails the sync; each logs its own
+                await hook()
+        return ids["wb"]
 
-    async def _run(self) -> int:
-        run_id = db.start_run(self.con)
-        api = self.api(run_id)
-        file_rows, outcomes, counts, balanced, error = None, [], {}, True, None
-        results: dict[tuple[str, int], SizeResult] = {}  # (warehouse name, chrtId)
+    async def load(self, market: str, api: Api) -> dict[str, int]:
+        """The market's warehouses, its catalog if none is stored, and its new orders, saved once."""
+        if not db.catalog_map(self.con, market):
+            await self.refresh_catalog(market, api)
+        warehouses = await api.warehouses()
+        orders.save(self.con, market, await api.new_orders(), warehouses, api.findings)
+        return warehouses
+
+    async def _run(self) -> dict[str, int]:
+        ids = {m: db.start_run(self.con, m) for m in self.settings.markets}
+        apis = {m: self.api(m, ids[m]) for m in ids}
+        loaded, stopped = {}, ""
+        for m, api in apis.items():
+            try:
+                loaded[m] = await self.load(m, api)
+            except ApiError as exc:
+                stopped = f"{NAMES[m]}. {plain(exc)}. Остатки не отправлены ни на один маркетплейс, чтобы не продать лишнее"
+        orders.rematch(self.con, self.settings.codes_file)
+        for m, api in apis.items():
+            await self._send(m, ids[m], api, loaded.get(m, {}), stopped)
+        return ids
+
+    async def _send(self, market: str, run_id: int, api: Api, warehouses: dict[str, int], stopped: str) -> None:
+        file_rows, outcomes, counts, balanced, error = None, [], {}, True, stopped or None
+        results: dict[tuple[str, int], SizeResult] = {}  # (warehouse name, item)
         try:
             rows = stock.parse_file(self.settings.stocks_file.read_text(encoding="utf-8"))
             file_rows = len(rows)
-            catalog = db.catalog_map(self.con) or await self.refresh_catalog(api)
-            warehouses = await api.warehouses()
-            plan = stock.plan(rows, catalog, warehouses, self.settings.writable)
+            if stopped:
+                return
+            catalog = db.catalog_map(self.con, market)
+            cutoff = datetime.fromtimestamp(self.settings.stocks_file.stat().st_mtime, UTC)
+            plan = stock.plan(rows, catalog, warehouses, self.settings.writable, orders.ordered(self.con, market, cutoff))
             outcomes = plan.outcomes
             counts, balanced = stock.balance(rows, outcomes)
             if not balanced:
@@ -104,10 +149,10 @@ class Sync:
             for wid, sizes in plan.writes.items():
                 if names[wid] not in self.settings.writable:  # core guarantees it; the writer checks again
                     raise ValueError(f"План пишет в закрытый склад {names[wid]}, запись остановлена.")
-                for batch in stock.batches(sizes):
+                for batch in stock.batches(sizes, api.batch):
                     sized, batch_error = await send(api, wid, batch)
                     error = batch_error or error
-                    results |= {(names[wid], chrt): r for chrt, r in sized.items()}
+                    results |= {(names[wid], item): r for item, r in sized.items()}
         except ApiError as exc:
             error = plain(exc) + ". Остатки не отправлены"
         except FileNotFoundError:
@@ -122,7 +167,24 @@ class Sync:
         finally:
             status = "red" if not balanced else "error" if error else "ok"
             db.finish_run(self.con, run_id, status, error, api.findings, file_rows, outcomes, counts, results)
-        return run_id
+
+    async def refresh_orders(self) -> str:
+        """«Обновить заказы и статусы»: new orders from every marketplace, codes matched again, attached codes read back."""
+        async with self.lock:
+            for m in self.settings.markets:
+                try:
+                    await self.load(m, self.api(m))
+                except ApiError as exc:
+                    return f"{NAMES[m]}. {plain(exc)}"
+            if error := orders.rematch(self.con, self.settings.codes_file):
+                return error
+            await orders.recheck(self.con, self.api("wb"))
+            c = orders.counts(self.con)
+            return f"Заказы обновлены. Ждут код: {c.get('waiting', 0)}, код найден: {c.get('found', 0)}."
+
+    async def assemble(self) -> str:
+        async with self.lock:
+            return await orders.assemble(self.con, self.api("wb"), self.settings.codes_file)
 
     @property
     def looping(self) -> bool:

@@ -9,6 +9,7 @@
 <script src="/static/app.js"></script>
 <script src="/static/htmx.min.js" defer></script>
 </head>
+{%- import 'labels.html' as L -%}
 {%- macro icon(name, cls='i') -%}
 <svg class="{{ cls }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 {%- if name == 'sync' %}<path d="M4 4v6h6M20 20v-6h-6M5 15a8 8 0 0 0 14 2M19 9A8 8 0 0 0 5 7"/>
@@ -18,18 +19,24 @@
 {%- elif name == 'down' %}<path d="M12 4v12M6 11l6 6 6-6M4 20h16"/>
 {%- elif name == 'copy' %}<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>
 {%- elif name == 'lock' %}<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+{%- elif name == 'box' %}<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>
 {%- elif name == 'gear' %}<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
 {%- endif %}</svg>
 {%- endmacro -%}
 {%- macro when(iso, f='time') -%}<time data-t="{{ iso }}" data-f="{{ f }}">{{ iso[11:16] if f == 'time' else iso[11:19] if f == 'sec' else iso[:16]|replace('T', ' ') }}</time>{%- endmacro -%}
 {%- set view = f.view -%}
-<body data-run="{{ run.id if run else '' }}" data-status="{{ run.status if run else '' }}" data-notice="{{ notice or '' }}">
+{%- set ord = view in ('orders', 'codes', 'supply') -%}
+{%- set mq = 'm=' ~ f.m ~ '&' if f.m != 'wb' else '' -%}
+<body data-run="{{ run.id if run else '' }}" data-status="{{ run.status if run else '' }}" data-notice="{{ notice or '' }}" data-say="{{ say }}">
 <header class="top">
-  <h1>Остатки</h1>
+  <h1>{{ 'Заказы' if ord else 'Остатки' }}</h1>
+  {%- if markets|length > 1 and not ord %}
+  <nav class="seg" aria-label="Маркетплейс">{% for k, name in markets.items() %}<a href="/?m={{ k }}" class="mp-{{ k }} {{ 'on' if f.m == k }}">{{ name }}</a>{% endfor %}</nav>
+  {%- endif %}
   {%- if demo %}
   <span class="menu" data-menu><button class="btn demo" type="button" data-toggle aria-haspopup="true">Демо-доступ</button>
     <div class="pop wide from-left"><b>Демо-доступ</b>
-      <p class="small">Панель работает на тестовых данных: мок API в формате WB, без настоящих кабинетов и токенов. С Wildberries проект не связан.</p>
+      <p class="small">Панель работает на тестовых данных: моки API в форматах WB и Ozon, без настоящих кабинетов и токенов. С Wildberries и Ozon проект не связан.</p>
       <ul class="small plain">
         <li>Синхронизацию можно запускать раз в минуту.</li>
         <li>Автосинхронизация и обновление каталога выключены.</li>
@@ -38,21 +45,28 @@
     </div></span>
   {%- endif %}
   <div class="status">
-    {%- if not run %}<span class="lead">· синхронизаций ещё не было</span>
+    {%- if ord %}<span class="lead">· {% if supply %}поставка {{ supply.id }}, статус «не загружен»{% else %}активной поставки нет{% endif %} ·</span>
+      {%- if oc.waiting %}<a class="warning lead" href="/?view=orders&state=waiting">{{ plural(oc.waiting, 'задание ждёт', 'задания ждут', 'заданий ждут') }} код</a>{% elif oc.rejected %}<a class="error lead" href="/?view=orders&state=rejected">код отклонён: {{ oc.rejected }}</a>{% else %}<span class="ok">коды на месте</span>{% endif %}
+    {%- elif not run %}<span class="lead">· синхронизаций ещё не было</span>
     {%- elif running %}<span class="running-dot" style="color: var(--accent)"></span><span class="lead">идёт синхронизация, начата в {{ when(run.started_at) }}{% if shown %}. Ниже строки прошлой синхронизации{% endif %}</span>
     {%- else %}<span class="lead">· синхронизация в {{ when(run.started_at) }} ·</span>
       {%- if attention %}{% set a = attention[0] %}
-      <a class="{{ a[0] }} lead" href="/{{ a[3] }}" title="{{ a[1] }}{% if a[2] %}: {{ a[2] }}{% endif %}">{{ a[1] }}{% if a[2] %}: {{ a[2] }}{% endif %}</a>
+      <a class="{{ a[0] }} lead" href="/?{{ mq }}{{ a[3][1:] }}" title="{{ a[1] }}{% if a[2] %}: {{ a[2] }}{% endif %}">{{ a[1] }}{% if a[2] %}: {{ a[2] }}{% endif %}</a>
       {%- if attention|length > 1 %}
       <span class="menu" data-menu><button class="btn more" type="button" data-toggle aria-haspopup="true">ещё {{ attention|length - 1 }}</button>
         <div class="pop"><b>Что проверить</b><ul class="attn">
-          {%- for level, text, count, link in attention %}<li><a href="/{{ link }}"><span class="lvl lvl-{{ level }}">{{ {'error': 'Ошибка', 'warning': 'Проверить', 'info': 'Справка'}[level] }}</span><span>{{ text }}</span><span class="count">{{ count }}</span></a></li>{% endfor %}
+          {%- for level, text, count, link in attention %}<li><a href="/?{{ mq }}{{ link[1:] }}"><span class="lvl lvl-{{ level }}">{{ {'error': 'Ошибка', 'warning': 'Проверить', 'info': 'Справка'}[level] }}</span><span>{{ text }}</span><span class="count">{{ count }}</span></a></li>{% endfor %}
         </ul></div></span>
       {%- endif %}
       {%- else %}<span class="ok">всё сверено</span>{% endif %}
     {%- endif %}
   </div>
   <div class="actions">
+    {%- if ord %}
+    <span class="menu" data-menu><button class="btn" type="button" data-toggle aria-haspopup="true">Ещё{{ icon('chev', 'i chev') }}</button>
+      <div class="pop"><form method="post" action="/orders/refresh"><button class="item">{{ icon('sync') }}<span><span>Обновить заказы и статусы</span><span class="dim small">новые задания, коды из файла, проверка прикреплённых кодов</span></span></button></form></div></span>
+    <form method="post" action="/orders/assemble"><button class="btn primary" title="Создаёт поставку, если активной нет, добавляет задания с найденным кодом и без маркировки, прикрепляет коды и проверяет их">{{ icon('box') }}<span>Собрать поставку{% set todo = (oc.found or 0) %}{% if todo %} · {{ todo }}{% endif %}</span></button></form>
+    {%- else %}
     <span class="menu" data-menu><button class="btn" type="button" data-toggle aria-haspopup="true" title="Настройки синхронизации">{{ icon('clock') }}<span>{{ 'Авто · %d мин'|format(every) if looping else 'Авто выкл.' }}</span>{{ icon('chev', 'i chev') }}</button>
       <div class="pop wide"><b>Синхронизация</b>
         <div class="row">Файл остатков <span class="mono">data/{{ file }}</span></div>
@@ -69,6 +83,7 @@
       <div class="pop">
         {%- if demo %}<div class="item off">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в демо выключено, в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></div>
         {%- else %}<form method="post" action="/catalog"><button class="item">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></button></form>{% endif %}
+        {%- if sheet.url %}<a class="item" href="{{ sheet.url }}" target="_blank" rel="noopener">{{ icon('book') }}<span><span>Открыть Google Таблицу</span><span class="dim small">листы «Остатки», «Проблемы» и «Пороги», только просмотр</span></span></a>{% endif %}
         {%- if rows is defined %}<hr>
         {% set csv = url(limit='', view=view)|replace('/?', '/rows.csv?', 1) %}
         <a class="item" href="{{ csv }}" download>{{ icon('down') }}<span><span>Скачать CSV</span><span class="dim small">{{ plural(total or 0, 'строка', 'строки', 'строк') }} этого вида</span></span></a>
@@ -78,26 +93,43 @@
       </div></span>
     <form method="post" action="/run"><button class="btn primary" {{ 'disabled' if running }}>
       {%- if running %}<span class="running-dot"></span><span>Идёт синхронизация…</span>{% else %}{{ icon('sync') }}<span>Синхронизировать остатки</span>{% endif %}</button></form>
+    {%- endif %}
   </div>
 </header>
 
 {%- if run and (shown or not running) %}
 <nav class="views">
   {%- if shown %}
-  <a href="/?view=all" class="{{ 'on' if view == 'all' }}">Все строки<span>{{ tabs.all|n }}</span></a>
+  <a href="/?{{ mq }}view=all" class="{{ 'on' if view == 'all' }}">Все строки<span>{{ tabs.all|n }}</span></a>
   {%- for w, r in tabs.warehouses.items() %}
-  <a href="/?view={{ w }}" class="{{ 'on' if view == w }}" {% if r.closed %}title="Запись в {{ w }} выключена в настройках"{% endif %}>{{ w }}{% if r.closed %}{{ icon('lock') }}{% endif %}<span>{{ r.shown|n }}</span></a>
+  <a href="/?{{ mq }}view={{ w }}" class="{{ 'on' if view == w }}" {% if r.closed %}title="Запись в {{ w }} выключена в настройках"{% endif %}>{{ w }}{% if r.closed %}{{ icon('lock') }}{% endif %}<span>{{ r.shown|n }}</span></a>
   {%- endfor %}
-  <a href="/?view=problems" class="{{ 'on' if view == 'problems' }}">Не отправлено<span class="{{ 'e' if tabs.problems }}">{{ tabs.problems|n }}</span></a>
-  <a href="/?view=mismatch" class="{{ 'on' if view == 'mismatch' }}">{{ tabs.mismatch_label }}<span class="{{ 'e' if tabs.mismatch }}">{{ tabs.mismatch|n }}</span></a>
+  <a href="/?{{ mq }}view=problems" class="{{ 'on' if view == 'problems' }}">Не отправлено<span class="{{ 'e' if tabs.problems }}">{{ tabs.problems|n }}</span></a>
+  <a href="/?{{ mq }}view=mismatch" class="{{ 'on' if view == 'mismatch' }}">{{ tabs.mismatch_label }}<span class="{{ 'e' if tabs.mismatch }}">{{ tabs.mismatch|n }}</span></a>
   <i></i>
   {%- endif %}
-  <a href="/?view=log" class="{{ 'on' if view == 'log' }}">Журнал API{% if log_n is defined %}<span>{{ log_n }}</span>{% endif %}</a>
+  <a href="/?view=orders" class="{{ 'on' if view == 'orders' }}">Заказы<span>{{ (oc.all_wb or 0) + (oc.all_ozon or 0) }}</span></a>
+  <a href="/?view=codes" class="{{ 'on' if view == 'codes' }}">Честный знак<span class="{{ 'e' if oc.code_rejected }}">{{ oc.codes }}</span></a>
+  <a href="/?view=supply" class="{{ 'on' if view == 'supply' }}">Поставки<span>{{ oc.supply }}</span></a>
+  <i></i>
+  <a href="/?{{ mq }}view=log" class="{{ 'on' if view == 'log' }}">Журнал API{% if log_n is defined %}<span>{{ log_n }}</span>{% endif %}</a>
 </nav>
 <div class="tools">
-  {%- if view == 'log' %}
+  {%- if ord %}
+  <form hx-get="/" hx-target="#table" hx-select="#table" hx-swap="outerHTML" hx-push-url="true" hx-trigger="input changed delay:300ms from:input, change" hx-select-oob="#shown">
+    <input type="hidden" name="view" value="{{ view }}">
+    {%- if view != 'codes' %}
+    <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Задание, баркод или артикул" aria-label="Поиск">
+    <select name="state" aria-label="Маркировка"><option value="">Маркировка: любая</option>
+      {%- for k, label in L.order_states.items() %}<option value="{{ k }}" {{ 'selected' if f.state == k }}>{{ label }}</option>{% endfor %}</select>
+    {%- if view == 'orders' and markets|length > 1 %}<select name="om" aria-label="Маркетплейс"><option value="">Маркетплейс: любой</option>
+      {%- for k, name in markets.items() %}<option value="{{ k }}" {{ 'selected' if f.om == k }}>{{ name }}</option>{% endfor %}</select>{% endif %}
+    {%- endif %}
+  </form>
+  <span id="shown">{% if view == 'codes' %}{{ plural(codes|length, 'код', 'кода', 'кодов') }} в файле data/codes.txt{% else %}показано {{ plural(orders|length, 'задание', 'задания', 'заданий') }}{% endif %}</span>
+  {%- elif view == 'log' %}
   <form hx-get="/" hx-target="#table" hx-select="#table" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change" hx-select-oob="#shown">
-    <input type="hidden" name="view" value="log">
+    <input type="hidden" name="view" value="log">{% if f.m != 'wb' %}<input type="hidden" name="m" value="{{ f.m }}">{% endif %}
     <select name="status" aria-label="Статус"><option value="">Статус: любой</option>
       {%- for s in statuses %}<option value="{{ s if s is not none else 'none' }}" {{ 'selected' if f.status == (s|string if s is not none else 'none') }}>{{ s if s is not none else 'нет ответа' }}</option>{% endfor %}</select>
   </form>
@@ -105,7 +137,7 @@
   {%- else %}
   <form id="filters" hx-get="/" hx-target="#table" hx-select="#table" hx-swap="outerHTML" hx-push-url="true"
         hx-trigger="input changed delay:300ms from:input, change" hx-select-oob="#shown">
-    <input type="hidden" name="view" value="{{ view }}"><input type="hidden" name="sort" value="{{ f.sort }}"><input type="hidden" name="desc" value="{{ '1' if f.desc else '' }}">
+    <input type="hidden" name="view" value="{{ view }}">{% if f.m != 'wb' %}<input type="hidden" name="m" value="{{ f.m }}">{% endif %}<input type="hidden" name="sort" value="{{ f.sort }}"><input type="hidden" name="desc" value="{{ '1' if f.desc else '' }}">
     <input class="search" type="search" name="q" value="{{ f.q }}" placeholder="Баркод, артикул или название" aria-label="Поиск">
     <select name="bucket" aria-label="Итог"><option value="">Итог: любой</option>
       {%- for b, label in labels.items() %}<option value="{{ b }}" {{ 'selected' if f.bucket == b }}>{{ label }}</option>{% endfor %}</select>
@@ -133,7 +165,13 @@
     </div></span>
 </div>
 {%- endif %}
-{%- if shown and run and shown.id != run.id and not running %}
+{%- if sheet.error or sheet.issues %}
+<div class="note">{% if sheet.error %}{{ sheet.error }}{% else %}Лист «Пороги»: {{ plural(sheet.issues|length, 'строка не взята', 'строки не взяты', 'строк не взято') }}.
+  {%- for i in sheet.issues[:3] %} Строка {{ i.line }} ({{ i.text }}): {{ i.reason }}.{% endfor %}{% if sheet.issues|length > 3 %} И ещё {{ sheet.issues|length - 3 }}.{% endif %}{% endif %}
+  {%- if sheet.url %} <a href="{{ sheet.url }}" target="_blank" rel="noopener">Открыть таблицу</a>{% endif %}</div>
+{%- endif %}
+{%- if ord %}
+{%- elif shown and run and shown.id != run.id and not running %}
 <div class="note">Показаны строки синхронизации в {{ when(shown.started_at) }}. Последняя синхронизация остановилась до проверки строк и ничего не записала.</div>
 {%- elif run and not shown and not running %}
 <div class="note">Синхронизация остановилась до проверки строк, остатки не отправлены. Причина в строке статуса и в запросах ниже.</div>
@@ -147,6 +185,24 @@
     <p>Каждая строка файла попадёт ровно в одну группу, и здесь будет видно, что с ней стало.</p></div>
 {%- elif running and not shown %}
   <div class="empty"><h2>Идёт первая синхронизация</h2><p>Страница обновится сама, когда она закончится.</p></div>
+{%- elif view == 'codes' %}
+  <table class="t"><thead><tr><th class="line">#</th><th>Код</th><th>GTIN</th><th>Итог</th><th>Задание</th><th>Пояснение</th></tr></thead><tbody>
+  {%- for c in codes %}
+    <tr {% if c.order_id %}data-side="/order/wb/{{ c.order_id }}"{% endif %} data-line="c{{ c.line }}"><td class="line">{{ c.line }}</td><td class="mono code">{{ c.code|code }}</td><td class="mono">{{ c.gtin }}</td>
+      <td>{{ L.cstate(c.state) }}</td><td class="mono">{{ c.order_id or '' }}</td><td class="reason">{{ c.reason }}</td></tr>
+  {%- else %}<tr><td colspan="6" class="dim">В файле data/codes.txt нет кодов.</td></tr>{% endfor %}
+  </tbody></table>
+{%- elif ord %}
+  {%- if view == 'supply' %}<div class="supply-note">{% if supply %}<b>{{ supply.id }}</b> · создана {{ when(supply.created_at, 'datetime') }} · {{ plural(orders|length, 'задание', 'задания', 'заданий') }} · статус в WB <span class="hint" title="API не отдаёт статус поставки: GET /api/v3/supplies отвечает 405. Сервис хранит ID поставки у себя.">«не загружен»</span>{% else %}Активной поставки нет. «Собрать поставку» создаст её и добавит задания с кодами.{% endif %}</div>{% endif %}
+  <table class="t"><thead><tr><th>№ задания</th><th>Маркетплейс</th><th>Создано</th><th>Артикул</th><th>Товар</th><th>Размер</th><th>Склад</th><th class="num">Шт.</th><th>Маркировка</th><th>Поставка</th><th>Пояснение</th></tr></thead><tbody>
+  {%- for o in orders %}
+    <tr data-side="/order/{{ o.market }}/{{ o.id }}" data-line="{{ o.market }}{{ o.id }}"><td class="mono">{{ o.id }}</td><td><span class="mp mp-{{ o.market }}">{{ markets.get(o.market, o.market) }}</span></td>
+      <td>{{ when(o.created_at, 'datetime') }}</td><td>{{ o.vendor_code or '' }}</td><td class="title">{{ o.title or '' }}</td><td>{{ o.size or '' }}</td><td>{{ o.warehouse }}</td><td class="num">{{ o.qty }}</td>
+      <td>{% if o.market == 'wb' %}{{ L.ostate(o.state) }}{% endif %}</td>
+      <td>{% if o.supply_id %}{{ o.supply_id }}{% elif o.market == 'wb' %}<span class="dim">не добавлено</span>{% endif %}</td>
+      <td class="reason">{{ o.note or (L.order_why[o.state] if o.market == 'wb' and o.state != 'plain' else '') }}</td></tr>
+  {%- else %}<tr><td colspan="11" class="dim">{{ 'Нет заданий с такими условиями.' if f.q or f.state or f.om else 'Заданий пока нет. «Обновить заказы и статусы» загрузит новые.' }}</td></tr>{% endfor %}
+  </tbody></table>
 {%- elif view == 'log' %}
   <table class="t"><thead><tr><th class="line">#</th><th>Время</th><th>Метод</th><th>Путь</th><th class="num">Статус</th><th class="num">мс</th><th>Что передано</th></tr></thead>
   <tbody>
@@ -163,7 +219,7 @@
     {%- endfor %}</tr></thead>
   <tbody>
   {%- for r in rows %}{% set cr = r.check_result %}
-    <tr data-side="/card/{{ r.barcode }}" data-line="{{ r.line }}">
+    <tr data-side="/card/{{ r.barcode }}{{ '?m=' ~ f.m if f.m != 'wb' }}" data-line="{{ r.line }}">
       <td class="line">{{ r.line }}</td>
       <td>{% if r.vendor_code %}{{ r.vendor_code }}{% else %}<span class="dim">нет в каталоге</span>{% endif %}</td>
       <td class="title c-title">{{ r.title or '' }}</td><td class="c-size">{{ r.size or '' }}</td>
@@ -186,7 +242,13 @@
 
 {%- if run %}
 <footer class="foot">
-  {%- if shown %}
+  {%- if ord %}
+  {%- set total = namespace(n=0) %}{% for k in L.order_states %}{% set total.n = total.n + (oc[k] or 0) %}{% endfor %}
+  <span>Заданий WB: <b>{{ total.n }}</b>{% if total.n == (oc.all_wb or 0) %}, каждое учтено один раз{% else %}<span class="e">, учтено не всё</span>{% endif %}</span>
+  {%- for k, label in L.order_states.items() %}<span class="{{ 'e' if k in ('waiting', 'rejected') and oc[k] }}">{{ label }}: <b>{{ oc[k] or 0 }}</b></span>{% endfor %}
+  {%- if oc.all_ozon %}<span>Заказов Ozon: <b>{{ oc.all_ozon }}</b></span>{% endif %}
+  <span>Коды: <b>{{ oc.codes }}</b>{% for k, label in L.code_states.items() if oc['code_' ~ k] %}, {{ label|lower }} {{ oc['code_' ~ k] }}{% endfor %}</span>
+  {%- elif shown %}
   {%- set ns = namespace(sum=0) %}{% for b in labels %}{% set ns.sum = ns.sum + (shown[b] or 0) %}{% endfor %}
   {%- if ns.sum == shown.total_rows %}<span>Строк в файле: <b>{{ shown.total_rows|n }}</b>, каждая учтена один раз</span>
   {%- else %}<span class="e">Строк в файле: <b>{{ shown.total_rows|n }}</b>, учтено <b>{{ ns.sum|n }}</b>. В API ничего не записано</span>{% endif %}
@@ -198,7 +260,7 @@
   <span>Не отправлено: <b>{{ tabs.problems|n }}</b></span>
   {%- for w, r in tabs.warehouses.items() if r.closed %}<span title="Запись в {{ w }} выключена в настройках">{{ w }} {{ icon('lock') }}: <b>{{ r.shown|n }}</b></span>{% endfor %}
   {%- else %}<span>Строки не проверены</span>{% endif %}
-  {%- if statuses %}<span>API: {% for s, n in statuses.items() %}<span class="st-{{ s|kind }}">{{ s if s is not none else 'нет ответа' }}</span>×{{ n }} {% endfor %}</span>{% endif %}
+  {%- if statuses and not ord %}<span>API: {% for s, n in statuses.items() %}<span class="st-{{ s|kind }}">{{ s if s is not none else 'нет ответа' }}</span>×{{ n }} {% endfor %}</span>{% endif %}
   <span class="sp"></span><span>↑ ↓, Esc</span>
 </footer>
 {%- endif %}

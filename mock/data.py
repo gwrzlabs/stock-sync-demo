@@ -94,6 +94,60 @@ def write_stocks_file(path: Path, seed: int) -> int:
     return len(rows)
 
 
+MARKED = {"Футболка", "Платье", "Рубашка", "Куртка"}  # kinds that need Честный знак codes in the mock
+GS = "\x1d"
+
+
+def sellable(cards: list[dict]) -> list[tuple[dict, dict]]:
+    """(card, size) pairs the mocks may put in orders: not the lost sizes, whose stock reads back as missing."""
+    lost = lost_chrt_ids(cards)
+    return [(c, s) for c in cards for s in c["sizes"] if s["chrtID"] not in lost]
+
+
+def make_orders(cards: list[dict], seed: int) -> list[dict]:
+    """40 new FBS orders in the WB shape, half of the marked kinds first so the codes file can cover most of them."""
+    rng = random.Random(seed + 2)
+    pool = sellable(cards)
+    marked = [p for p in pool if p[0]["subjectName"] in MARKED]
+    picks = rng.sample(marked, 16) + rng.sample([p for p in pool if p not in marked], 24)
+    orders = []
+    for i, (card, size) in enumerate(picks):
+        orders.append({"id": 4_100_000_000 + i * 7, "rid": f"mock-{i:04d}", "orderUid": f"mock-uid-{i:04d}", "article": card["vendorCode"],
+                       "nmId": card["nmID"], "chrtId": size["chrtID"], "skus": [size["skus"][0]],
+                       "warehouseId": WAREHOUSES[0 if i % 6 else 1]["id"], "price": rng.randint(9, 60) * 100, "convertedPrice": 0,
+                       "currencyCode": 643, "cargoType": 1, "deliveryType": "fbs", "isZeroOrder": False,
+                       "requiredMeta": ["sgtin"] if card["subjectName"] in MARKED else [], "supplyId": "", "createdAt": ""})
+    return orders
+
+
+def code_for(barcode: str, rng: random.Random) -> str:
+    serial = "".join(rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789") for _ in range(13))
+    crypto = "".join(rng.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") for _ in range(44))
+    return f"01{barcode.zfill(14)}21{serial}{GS}91EE10{GS}92{crypto}"
+
+
+def make_codes(orders: list[dict], seed: int) -> list[str]:
+    """Codes for 12 of the 16 marked orders (so 4 wait), plus one repeat and one code with no order.
+    The mock rejects the third code (rejected_code)."""
+    rng = random.Random(seed + 3)
+    marked = [o for o in orders if o["requiredMeta"]]
+    codes = [code_for(o["skus"][0], rng) for o in marked[:12]]
+    codes.insert(5, codes[1])  # a repeat
+    codes.append(code_for("2000000000000", rng))  # no order has this GTIN
+    return codes
+
+
+def rejected_code(seed: int) -> str:
+    return make_codes(make_orders(make_cards(seed), seed), seed)[2]
+
+
+def write_codes_file(path: Path, seed: int) -> int:
+    codes = make_codes(make_orders(make_cards(seed), seed), seed)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(codes) + "\n", encoding="utf-8")
+    return len(codes)
+
+
 if __name__ == "__main__":
     seed = int(sys.argv[1]) if len(sys.argv) > 1 else 42
-    print(write_stocks_file(Path("data/stocks.csv"), seed), "rows")
+    print(write_stocks_file(Path("data/stocks.csv"), seed), "rows,", write_codes_file(Path("data/codes.txt"), seed), "codes")

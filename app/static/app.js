@@ -72,7 +72,8 @@
     const pick = (id, key, d) => { const el = $(id); if (el) el.value = get(key, d); };
     pick("#set-theme", "theme", "system"); pick("#set-tz", "tz", "Europe/Moscow"); pick("#set-refresh", "refresh", "15");
     const notice = document.body.dataset.notice;
-    if (notice && NOTICE[notice]) { toast(NOTICE[notice]); history.replaceState(null, "", location.pathname + location.search.replace(/[?&]notice=\w+/, "").replace(/^&/, "?")); }
+    const say = document.body.dataset.say || NOTICE[notice];  // say: a sentence from the server, such as what the supply assembly did
+    if (say) { toast(say); history.replaceState(null, "", location.pathname + location.search.replace(/[?&](notice|say)=[^&]*/g, "").replace(/^&/, "?")); }
     const tip = document.createElement("div"); tip.id = "tip"; tip.setAttribute("role", "tooltip"); document.body.append(tip);
     document.addEventListener("mouseover", e => {
       const el = e.target.closest(".st-ok, .st-temporary, .st-unexpected"), code = el?.textContent.trim().match(/^\d{3}$/)?.[0];

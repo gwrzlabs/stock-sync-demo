@@ -1,0 +1,32 @@
+{#- Side panel: one order. For a WB order with marking: its code, the code lines, and the three steps of the supply. -#}
+{%- import 'labels.html' as L -%}
+<button class="btn close" type="button" data-close aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div class="pc">
+{%- if o %}
+  <h2>Задание {{ o.id }}</h2>
+  <p>{{ o.title or 'Товара нет в каталоге WB' }}{% if o.size %}, размер {{ o.size }}{% endif %}</p>
+  <dl><dt>Маркетплейс</dt><dd><span class="mp mp-{{ o.market }}">{{ markets.get(o.market, o.market) }}</span></dd>
+    <dt>Создано</dt><dd><time data-t="{{ o.created_at }}" data-f="datetime">{{ o.created_at[:16]|replace('T', ' ') }}</time></dd>
+    <dt>Артикул</dt><dd>{{ o.vendor_code or '' }}</dd><dt>Баркод</dt><dd class="mono">{{ o.barcode }}</dd>
+    <dt>Склад</dt><dd>{{ o.warehouse }}</dd><dt>Штук</dt><dd>{{ o.qty }}</dd></dl>
+  <p class="small dim">Заказ после файла остатков уменьшает остаток этого размера на всех маркетплейсах.</p>
+  {%- if o.market == 'wb' %}
+  <h3>Маркировка</h3>
+  <p>{{ L.ostate(o.state) }} {{ o.note or L.order_why[o.state] }}</p>
+  {%- if o.marking %}
+  <dl><dt>GTIN</dt><dd class="mono">{{ o.gtin }}</dd>
+    <dt>Код</dt><dd class="mono code">{% if o.code %}{{ o.code|code }}{% else %}<span class="warn">нет подходящего кода</span>{% endif %}</dd>
+    {%- if lines %}<dt>Строка в файле кодов</dt><dd>{{ lines|map(attribute='line')|join(', ') }}</dd>{% endif %}</dl>
+  <p class="dim small">GTIN из 14 цифр: баркод размера с ведущим нулём.</p>
+  {%- endif %}
+  <h3>Шаги</h3>
+  <ol class="steps">
+    <li class="{{ 'ok' if o.supply_id else 'wait' }}"><b>Добавлено в поставку</b><span class="dim">{{ o.supply_id or ('ждёт код, без него задание в поставку не идёт' if o.state == 'waiting' else 'добавится при сборке поставки') }}</span></li>
+    {%- if o.marking %}
+    <li class="{{ 'ok' if o.state == 'ready' else 'no' if o.state == 'rejected' else 'wait' }}"><b>Код прикреплён и проверен</b><span class="dim">{{ {'ready': 'API вернул код при проверке', 'rejected': o.note or 'код не принят'}.get(o.state, 'ещё не прикреплён') }}</span></li>
+    {%- endif %}
+  </ol>
+  {%- endif %}
+{%- else %}<h2>Задание не найдено</h2>
+{%- endif %}
+</div>

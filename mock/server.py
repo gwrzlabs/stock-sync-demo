@@ -1,4 +1,4 @@
-"""Mock of the WB methods part 1 uses. Same request and response shapes as the sandbox logs.
+"""Mock of the WB methods the service uses: stocks, catalog, FBS orders, supplies and marking codes. Same request and response shapes as the sandbox logs.
 
 Failures come from per-route call counters, not from the clock, so a run after reset always
 sees the same sequence. See FAILURES.
@@ -6,12 +6,12 @@ sees the same sequence. See FAILURES.
 
 import uuid
 from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from mock.data import WAREHOUSES, lost_chrt_ids, make_cards
+from mock.data import WAREHOUSES, lost_chrt_ids, make_cards, make_orders, rejected_code
 
 MAX_STOCKS = 1000
 RETRY_SECONDS = 1
@@ -21,8 +21,13 @@ FAILURES = {
     "read": (503, 1, 4),    # every 4th stock read starting at the 1st
     "write": (429, 2, 3),   # every 3rd stock write starting at the 2nd
 }
-TITLES = {400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 429: "Too Many Requests",
-          500: "Internal Server Error", 503: "Service Unavailable"}
+TITLES = {400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
+          429: "Too Many Requests", 500: "Internal Server Error", 503: "Service Unavailable"}
+
+
+def created(start: datetime, i: int) -> str:
+    """Orders come in one a second after a reset, so they are newer than a stocks file written at start."""
+    return (start + timedelta(seconds=i + 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class State:
@@ -37,6 +42,11 @@ class State:
         self.stocks: dict[int, dict[int, int]] = {w["id"]: {} for w in WAREHOUSES}
         self.calls: Counter[str] = Counter()
         self.writes: Counter[int] = Counter()
+        start = datetime.now(UTC)
+        self.orders = {o["id"]: o | {"createdAt": created(start, i)} for i, o in enumerate(make_orders(self.cards, self.seed))}
+        self.supplies: dict[str, list[int]] = {}
+        self.codes: dict[int, list[str]] = {}
+        self.rejected = rejected_code(self.seed)
 
     def planned_failure(self, route: str) -> int | None:
         self.calls[route] += 1
@@ -123,6 +133,50 @@ def create_app(seed: int = 42, token: str = "", photo_base: str = "/wb") -> Fast
             return problem(400, f"chrtIds must have at most {MAX_STOCKS} items")
         stored = state.stocks[warehouse_id]
         return {"stocks": [{"chrtId": c, "amount": stored[c]} for c in wanted if c in stored]}
+
+    @app.get("/api/v3/orders/new")
+    async def new_orders():
+        taken = {o for ids in state.supplies.values() for o in ids}
+        return {"orders": [o for oid, o in state.orders.items() if oid not in taken]}
+
+    @app.post("/api/v3/supplies", status_code=201)
+    async def create_supply(request: Request):
+        name = (await request.json()).get("name") or ""
+        if not name:
+            return problem(400, "name is required")
+        supply_id = f"WB-GI-{1_000_000 + len(state.supplies) + 1}"
+        state.supplies[supply_id] = []
+        return {"id": supply_id}
+
+    @app.get("/api/v3/supplies")
+    async def list_supplies():
+        return problem(405, "method is not allowed in the sandbox")  # as in the WB sandbox: the service keeps the ID itself
+
+    @app.patch("/api/v3/supplies/{supply_id}/orders/{order_id}")
+    async def add_to_supply(supply_id: str, order_id: int):
+        if supply_id not in state.supplies or order_id not in state.orders:
+            return problem(404, "supply or order not found")
+        if order_id not in state.supplies[supply_id]:
+            state.supplies[supply_id].append(order_id)
+        return Response(status_code=204)
+
+    @app.put("/api/v3/orders/{order_id}/meta/sgtin")
+    async def attach_code(order_id: int, request: Request):
+        if order_id not in state.orders:
+            return problem(404, "order not found")
+        if not any(order_id in ids for ids in state.supplies.values()):
+            return problem(409, "order is not in a supply")
+        codes = (await request.json()).get("sgtins") or []
+        if not codes or state.rejected in codes:
+            return problem(400, "code is withdrawn from circulation" if codes else "sgtins is required")
+        state.codes.setdefault(order_id, []).extend(c for c in codes if c not in state.codes.get(order_id, []))
+        return Response(status_code=204)
+
+    @app.get("/api/v3/orders/{order_id}/meta")
+    async def order_meta(order_id: int):
+        if order_id not in state.orders:
+            return problem(404, "order not found")
+        return {"meta": {"imei": "", "uin": "", "gtin": "", "sgtin": state.codes.get(order_id, [])}}
 
     @app.post("/mock/reset")
     async def reset():

@@ -21,7 +21,8 @@ SEED = 42
 @pytest.fixture
 async def setup(tmp_path):
     mock = server.create_app(SEED)
-    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=mock), base_url="http://mock")
+    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=mock), base_url="http://mock",
+                             headers={"Authorization": "test-token"})  # for the test's own calls to the mock
     file_rows = write_stocks_file(tmp_path / "stocks.csv", SEED)
     waits: list[float] = []
 
@@ -29,7 +30,7 @@ async def setup(tmp_path):
         waits.append(seconds)
 
     settings = Settings(tmp_path / "app.sqlite", tmp_path / "stocks.csv", "http://mock", "http://mock",
-                        "test-token", frozenset({"Север"}))
+                        "test-token", frozenset({"Север"}), codes_file=tmp_path / "codes.txt")
     sync = Sync(settings, http, sleep)
     yield sync, http, mock.state.mock, file_rows, waits
     await sync.close()

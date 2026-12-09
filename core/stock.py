@@ -97,7 +97,9 @@ def row_problem(row: Row) -> str | None:
 
 
 def plan(rows: list[Row], catalog: Mapping[str, int], warehouses: Mapping[str, int],
-         writable: Collection[str]) -> Plan:
+         writable: Collection[str], ordered: Mapping[tuple[str, int], int] | None = None) -> Plan:
+    """ordered: pieces per (warehouse, size) in orders taken after the file was saved. They lower the size's total."""
+    ordered = ordered or {}
     groups: dict[tuple[str, str], list[Row]] = defaultdict(list)
     for row in rows:
         groups[(row.warehouse, row.barcode)].append(row)
@@ -120,9 +122,13 @@ def plan(rows: list[Row], catalog: Mapping[str, int], warehouses: Mapping[str, i
         elif chrt_id is None:
             bucket, reason = Bucket.UNKNOWN_BARCODE, "баркода нет в каталоге"
         else:
-            bucket, reason = Bucket.SENT, ""
+            n = ordered.get((row.warehouse, chrt_id), 0)
+            bucket, reason = Bucket.SENT, f"минус {n} шт. в заказах после файла" if n else ""
             writes[warehouses[row.warehouse]][chrt_id] += int(row.amount_text)
         outcomes.append(Outcome(row, bucket, reason, chrt_id))
+    for (name, item), n in ordered.items():
+        if item in writes.get(warehouses.get(name, -1), {}):
+            writes[warehouses[name]][item] = max(0, writes[warehouses[name]][item] - n)
     return Plan(outcomes, {wid: dict(sizes) for wid, sizes in writes.items()})
 
 
@@ -158,3 +164,21 @@ def reconcile(sent: Mapping[int, int], read: Mapping[int, int]) -> dict[int, Siz
 
 def failed(sent: Mapping[int, int], check: Check) -> dict[int, SizeResult]:
     return {chrt: SizeResult(amount, None, check) for chrt, amount in sent.items()}
+
+
+def thresholds(values: list[list[str]]) -> tuple[dict[str, int], list[tuple[int, str, str]]]:
+    """The «Пороги» sheet: article or barcode, then the minimum stock. Returns the good rows and (line, text, reason)
+    for each row not taken. A barcode stays text: digits only, 13 or 14 of them; anything shorter lost a leading zero."""
+    good, bad = {}, []
+    for line, cells in enumerate(values[1:], 2):
+        key, low = ((cells + ["", ""])[i].strip() for i in (0, 1))
+        reason = ("нет артикула или баркода" if not key else
+                  f"баркод из {len(key)} цифр: таблица могла убрать ведущий ноль, храните баркоды как текст"
+                  if key.isdigit() and len(key) not in (13, 14) else
+                  ("минимум не целое число" if low else "минимум пустой") if not low.isdigit() else
+                  "повтор, взята первая строка" if key in good else "")
+        if reason and (key or low):
+            bad.append((line, f"{key};{low}", reason))
+        elif key:
+            good[key] = int(low)
+    return good, bad

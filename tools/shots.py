@@ -20,13 +20,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import db
 from app.sync import Settings, Sync
 from core import stock
-from mock import server
-from mock.data import write_stocks_file
+from mock import ozon, server
+from mock.data import write_codes_file, write_stocks_file
 
 ROOT = Path(__file__).resolve().parents[1]
 SIZES = {"desktop": (1440, 900)}  # desktop only; phones are not tested
 FULL_PAGES = {"sever": "/", "all": "/?view=all", "yug": "/?view=Юг", "problems": "/?view=problems",
-              "mismatch": "/?view=mismatch", "log": "/?view=log"}
+              "mismatch": "/?view=mismatch", "log": "/?view=log", "ozon": "/?m=ozon", "ozon-mismatch": "/?m=ozon&view=mismatch",
+              "orders": "/?view=orders", "codes": "/?view=codes", "supply": "/?view=supply"}
 STATES = ("empty", "running", "error", "down", "red", "full")
 
 
@@ -35,14 +36,15 @@ async def build(state: str, folder: Path) -> None:
     for f in folder.glob("app.sqlite*"):
         f.unlink()
     write_stocks_file(folder / "stocks.csv", 42)
-    settings = Settings(folder / "app.sqlite", folder / "stocks.csv", "http://mock", "http://mock", "demo",
-                        frozenset({"Север"}))
+    write_codes_file(folder / "codes.txt", 42)
+    settings = Settings(folder / "app.sqlite", folder / "stocks.csv", "http://mock/wb", "http://mock/wb", "demo",
+                        frozenset({"Север"}), "http://mock/ozon", "demo", "demo", folder / "codes.txt")
     saved = dict(server.FAILURES)
     if state == "error":  # every stock write fails: rows are planned, none confirmed
         server.FAILURES["write"] = (503, 1, 1)
     if state == "down":  # the catalog never answers: the run stops before the file is planned
         server.FAILURES["cards"] = (503, 1, 1)
-    mock = server.create_app(42, token="demo")
+    mock = ozon.together(server.create_app(42, token="demo"), ozon.create_app(42, "demo"))
     http = httpx.AsyncClient(transport=httpx.ASGITransport(app=mock))
 
     async def no_wait(_):
@@ -51,6 +53,8 @@ async def build(state: str, folder: Path) -> None:
     sync = Sync(settings, http, no_wait)
     if state in ("full", "error", "down"):
         await sync.run_once()
+    if state == "full":  # the supply assembled once: orders in every state
+        await sync.assemble()
     elif state == "running":
         await sync.run_once()
         db.start_run(sync.con)
@@ -77,6 +81,7 @@ def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> l
     """demo: the public demo's look (DEMO=1) on the state's data, shot as demo-*.png."""
     port = free_port()
     env = {"DB_PATH": str(folder / "app.sqlite"), "STOCKS_FILE": str(folder / "stocks.csv"), "WB_TOKEN": "demo",
+           "CODES_FILE": str(folder / "codes.txt"), "OZON_API_KEY": "demo",
            "PATH": "/usr/bin:/bin", **({"DEMO": "1"} if demo else {})}
     proc = subprocess.Popen([str(ROOT / ".venv/bin/uvicorn"), "app.main:create_app", "--factory", "--port",
                              str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -133,6 +138,10 @@ def extras(page, base: str, shot: Path, size: str) -> None:
     page.locator("#table tr[data-side]").first.click()
     page.wait_for_selector("#side .pc")
     snap("card-mismatch")
+    page.goto(base + "/?view=orders&state=rejected")
+    page.locator("#table tr[data-side]").first.click()
+    page.wait_for_selector("#side .pc .steps")
+    snap("order")
     page.goto(base + "/?view=log")
     page.locator("#table tr[data-side] .st-temporary").first.click()
     page.wait_for_selector("#side .pc .body")
@@ -162,7 +171,7 @@ def main() -> None:
     for state in states:
         asyncio.run(build(state, work / state))
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(channel="chrome")  # the installed Chrome; Playwright's own build may be missing
         for state in states:
             problems += shoot(state, work / state, out, browser)
         problems += shoot("full", work / "full", out, browser, demo=True)

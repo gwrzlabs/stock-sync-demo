@@ -20,6 +20,8 @@
   --err: #c4332e; --err-bg: #fdebec;
   --orange: #c2410c; --orange-bg: #fff1e6;
   --purple: #7e3fb0; --purple-bg: #f5eefb;
+  /* marketplace names, as in the reports */
+  --wb: #7a2fc4; --ozon: #1f5fff;
 }
 
 :root[data-theme="dark"] {
@@ -33,4 +35,5 @@
   --err: #ff7a70; --err-bg: #3a1e1e;
   --orange: #f59e4c; --orange-bg: #2e2013;
   --purple: #c084fc; --purple-bg: #261a33;
+  --wb: #c08bff; --ozon: #7aa2ff;
 }
