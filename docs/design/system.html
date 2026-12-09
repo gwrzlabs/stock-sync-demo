@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Design system: layout 5, «одна таблица»</title>
+<!-- Uses the app's own tokens and styles, so this page and the dashboard cannot drift apart. tools/shots.py serves it
+     from the app (it rewrites these paths to /static/) and shoots it in both themes. -->
+<link rel="stylesheet" href="../../app/static/tokens.css">
+<link rel="stylesheet" href="../../app/static/app.css">
+<script src="../../app/static/app.js"></script>
+<style>
+body { display: block; height: auto; overflow: auto; padding: 28px 36px 60px; max-width: 1200px; }
+h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 34px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.lede { color: var(--muted); max-width: 760px; margin: 0; }
+.grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.sw { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; font-size: 12px; }
+.sw div { height: 44px; } .sw p { margin: 0; padding: 6px 8px; } .sw code { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+.row2 { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 8px 0; }
+.spec { display: grid; grid-template-columns: 180px 1fr; gap: 6px 18px; } .spec dt { color: var(--muted); } .spec dd { margin: 0; }
+.frame { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.frame .views, .frame .tools, .frame .foot { position: static; }
+ul.rules { margin: 0; padding-left: 18px; } ul.rules li { margin: 4px 0; }
+.static-pop { width: 380px; }
+</style>
+</head>
+<body>
+<h1>Design system: layout 5, «одна таблица»</h1>
+<p class="lede">The dashboard is one dense table with tabs, a tools row, a side panel and a balance footer. Colors come from the
+round 6 prototype. Every value below is a token in <code class="mono">app/static/tokens.css</code>.</p>
+
+<h2>Rules</h2>
+<ul class="rules">
+  <li>Color only means status: green for written and checked, amber for retried or worth a look, red for an error. Chrome stays gray.</li>
+  <li>One primary button per screen: «Синхронизировать остатки». Everything else sits in a menu.</li>
+  <li>Every number adds up on screen: the footer's buckets sum to the file's row count, and tab counts match the rows they open.</li>
+  <li>Numbers are right-aligned with tabular figures. Barcodes, chrtId and API paths use the monospace font.</li>
+  <li>Times come from the server in UTC and show in the time zone picked in «Настройки», Moscow by default.</li>
+  <li>Desktop first: designed and checked at 1440×900, in light and dark.</li>
+</ul>
+
+<h2>Colors</h2>
+<div class="grid">
+  <div class="sw"><div style="background: var(--bg)"></div><p>Page<br><code>--bg</code></p></div>
+  <div class="sw"><div style="background: var(--head)"></div><p>Table head, footer<br><code>--head</code></p></div>
+  <div class="sw"><div style="background: var(--line)"></div><p>Lines<br><code>--line</code></p></div>
+  <div class="sw"><div style="background: var(--text)"></div><p>Text<br><code>--text</code></p></div>
+  <div class="sw"><div style="background: var(--muted)"></div><p>Secondary text<br><code>--muted</code></p></div>
+  <div class="sw"><div style="background: var(--accent)"></div><p>Primary, focus<br><code>--accent</code></p></div>
+  <div class="sw"><div style="background: var(--sel)"></div><p>Picked row<br><code>--sel</code></p></div>
+  <div class="sw"><div style="background: var(--hover)"></div><p>Hovered row<br><code>--hover</code></p></div>
+  <div class="sw"><div style="background: var(--ok)"></div><p>Written, checked<br><code>--ok</code></p></div>
+  <div class="sw"><div style="background: var(--warn)"></div><p>Retried, check it<br><code>--warn</code></p></div>
+  <div class="sw"><div style="background: var(--err)"></div><p>Error<br><code>--err</code></p></div>
+  <div class="sw"><div style="background: var(--gray-bg)"></div><p>Neutral pill<br><code>--gray-bg</code></p></div>
+  <div class="sw"><div style="background: var(--orange)"></div><p>Conflicting duplicates<br><code>--orange</code></p></div>
+  <div class="sw"><div style="background: var(--purple)"></div><p>Unknown warehouse<br><code>--purple</code></p></div>
+  <div class="sw"><div style="background: var(--ok-bg)"></div><p>Pill backgrounds<br><code>--ok-bg, --warn-bg, …</code></p></div>
+  <div class="sw"><div style="background: var(--err-bg)"></div><p>Unconfirmed cell<br><code>--err-bg</code></p></div>
+</div>
+
+<h2>Type and spacing</h2>
+<dl class="spec">
+  <dt>Page title, 15px 600</dt><dd style="font-size: var(--t-title); font-weight: 600">Остатки</dd>
+  <dt>Side panel title, 18px 600</dt><dd style="font-size: var(--t-panel); font-weight: 600">Кепка бежевая</dd>
+  <dt>Body and tables, 13px</dt><dd>Отправлено 1 211 строк, 36 606 шт.</dd>
+  <dt>Secondary, 12px</dt><dd class="small dim">запись в этот склад выключена в настройках</dd>
+  <dt>Monospace, 12px</dt><dd class="mono">2076015343324 · PUT /api/v3/stocks/507001</dd>
+  <dt>Small labels, 11px</dt><dd><span class="lvl lvl-info">Справка</span> tab counts, level tags, response bodies</dd>
+  <dt>Spacing</dt><dd>4, 8, 12, 16 and 24px. Rows are 32px, controls 30px, corners 4px, the side panel 600px, menus 280 or 380px.</dd>
+</dl>
+
+<h2>Buttons and inputs</h2>
+<div class="row2">
+  <button class="btn primary">Синхронизировать остатки</button>
+  <button class="btn primary" disabled><span class="running-dot"></span>Идёт синхронизация…</button>
+  <button class="btn">Ещё</button><button class="btn">Столбцы</button>
+  <input class="search" placeholder="Баркод, артикул или название">
+  <select><option>Итог: любой</option></select>
+</div>
+
+<h2>Row results and API statuses</h2>
+<div class="row2">
+  <span class="pill p-sent">Отправлено</span><span class="pill p-closed_warehouse">Закрытый склад</span>
+  <span class="pill p-bad_value">Ошибка в строке</span><span class="pill p-conflict">Дубли с разными остатками</span>
+  <span class="pill p-duplicate">Дубль, учтён один раз</span><span class="pill p-unknown_barcode">Неизвестный баркод</span>
+  <span class="pill p-unknown_warehouse">Неизвестный склад</span>
+</div>
+<div class="row2"><span class="dim small">A sent row is green only when the read-back confirms it:</span>
+  <span class="pill p-check">Не сошлось</span><span class="pill p-check">Не записано</span><span class="pill p-unknown_barcode">Не проверено</span><span class="pill p-closed_warehouse">Запись остановлена</span></div>
+<div class="row2"><span class="st-ok">200</span><span class="st-ok">204</span><span class="st-temporary">429</span><span class="st-temporary">503</span>
+  <span class="st-unexpected">401</span><span class="dim small">Hover a code to see what it means and what the service does.</span></div>
+<div class="row2"><span class="lvl lvl-error">Ошибка</span><span class="lvl lvl-warning">Проверить</span><span class="lvl lvl-info">Справка</span></div>
+
+<h2>The screen, top to bottom</h2>
+<div class="frame">
+  <header class="top"><h1>Остатки</h1><div class="status"><span class="lead">· синхронизация в 16:18 ·</span><a class="error lead" href="#">Остаток в API не сошёлся с записанным: 2 размера</a>
+    <span class="menu"><button class="btn more">ещё 2</button></span></div>
+    <div class="actions"><button class="btn">Авто · 5 мин</button><button class="btn">Ещё</button><button class="btn primary">Синхронизировать остатки</button></div></header>
+  <nav class="views"><a class="on" href="#">Север<span>1 211</span></a><a href="#">Юг<span>319</span></a><a href="#">Не отправлено<span class="e">49</span></a><i></i><a href="#">Журнал API<span>12</span></a></nav>
+  <div class="tools"><input class="search" placeholder="Баркод, артикул или название"><select><option>Итог: любой</option></select><span>показано 300 из 1 211</span><span class="sp"></span><button class="btn"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3.2 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Настройки</button></div>
+  <table class="t"><thead><tr><th class="line">#</th><th>Артикул</th><th>Баркод</th><th class="num">В файле</th><th>Итог</th><th class="num">В API</th><th>Причина</th></tr></thead><tbody>
+    <tr><td class="line">3</td><td>CP-0173</td><td class="mono">2039718956901</td><td class="num">38</td><td><span class="pill p-sent">Отправлено</span></td><td class="num">38</td><td class="reason"></td></tr>
+    <tr class="on"><td class="line">4</td><td>SK-0088</td><td class="mono">2034667665065</td><td class="num">19</td><td><span class="pill p-sent">Отправлено</span></td><td class="num">62</td><td class="reason">picked row</td></tr>
+    <tr><td class="line">5</td><td>HD-0212</td><td class="mono">2042403381056</td><td class="num">35</td><td><span class="pill p-check">Не сошлось</span></td><td class="num apibad"><span class="bad">нет</span></td><td class="reason">API не вернул этот размер при чтении</td></tr>
+  </tbody></table>
+  <footer class="foot"><span>Строк в файле: <b>1 579</b>, каждая учтена один раз</span><span>Север: <b>1 211 строк</b>, подтверждено <b>1 209</b>, <span class="e">не сошлось <b>2</b></span>, <b>36 606</b>&nbsp;шт.</span><span>Не отправлено: <b>49</b></span><span>Юг: <b>319</b></span><span>API: <span class="st-ok">200</span>×7 <span class="st-temporary">429</span>×1</span></footer>
+</div>
+
+<h2>Menus</h2>
+<div class="row2" style="align-items: flex-start">
+  <div class="pop static-pop"><b>Синхронизация</b><div class="row">Файл остатков <span class="mono">data/stocks.csv</span></div><hr>
+    <label><input type="checkbox" checked> Автосинхронизация</label><div class="row">Каждые <select><option>5 мин</option></select></div><p class="dim small">Следующая через 4:12.</p></div>
+  <div class="pop static-pop"><b>Что проверить</b><ul class="attn"><li><a href="#"><span class="lvl lvl-error">Ошибка</span><span>Остаток в API не сошёлся с записанным</span><span class="count">2 размера</span></a></li>
+    <li><a href="#"><span class="lvl lvl-warning">Проверить</span><span>В файле есть склад, которого нет в API</span><span class="count">5 строк</span></a></li></ul></div>
+</div>
+
+<h2>States</h2>
+<dl class="spec">
+  <dt>No sync yet</dt><dd>No tabs. One paragraph says what the button will do.</dd>
+  <dt>Sync running</dt><dd>The button turns pale blue with a pulsing dot and keeps its width. The table keeps the last sync's rows, and the page reloads when the run ends.</dd>
+  <dt>Writes failed</dt><dd>The status line and the tab say «Не записано». Rows get a red pill, a dimmed amount and an empty API cell.</dd>
+  <dt>API down, no rows</dt><dd>A yellow note says the sync stopped before the rows were checked and nothing was sent, and the API log opens. If an earlier sync has rows, the table shows them under the note.</dd>
+  <dt>Balance off</dt><dd>The footer turns red and says nothing was written.</dd>
+</dl>
+<p class="dim small">The footer adds up: each open warehouse with its parts, plus rows not sent, plus closed warehouses, equals the file's row count.</p>
+</body>
+</html>

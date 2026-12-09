@@ -1,0 +1,18 @@
+.env
+.venv/
+__pycache__/
+data/*.sqlite*
+data/stocks.csv
+/design/
+.claude/skills/unslop
+.claude/skills/plain-language
+.claude/skills/voices
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+.vercel/
+.claude/settings.local.json
+# local working notes
+docs/handoff.md
+docs/decisions.md
+docs/reports/

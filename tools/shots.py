@@ -1,0 +1,175 @@
+"""Screenshots of every dashboard state at 1440x900.
+
+Usage: .venv/bin/python tools/shots.py [out_dir]   (default: design/shots/)
+Shoots each state twice, with the browser's system theme set to light and to dark, into out_dir/light and
+out_dir/dark. The full state also gets every tab, the side panels, the open menus and the design system page.
+Builds one SQLite file per state against the in-process mock, serves each with uvicorn, shoots with Playwright.
+"""
+
+import asyncio
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import httpx
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from app import db
+from app.sync import Settings, Sync
+from core import stock
+from mock import server
+from mock.data import write_stocks_file
+
+ROOT = Path(__file__).resolve().parents[1]
+SIZES = {"desktop": (1440, 900)}  # desktop only; phones are not tested
+FULL_PAGES = {"sever": "/", "all": "/?view=all", "yug": "/?view=Юг", "problems": "/?view=problems",
+              "mismatch": "/?view=mismatch", "log": "/?view=log"}
+STATES = ("empty", "running", "error", "down", "red", "full")
+
+
+async def build(state: str, folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for f in folder.glob("app.sqlite*"):
+        f.unlink()
+    write_stocks_file(folder / "stocks.csv", 42)
+    settings = Settings(folder / "app.sqlite", folder / "stocks.csv", "http://mock", "http://mock", "demo",
+                        frozenset({"Север"}))
+    saved = dict(server.FAILURES)
+    if state == "error":  # every stock write fails: rows are planned, none confirmed
+        server.FAILURES["write"] = (503, 1, 1)
+    if state == "down":  # the catalog never answers: the run stops before the file is planned
+        server.FAILURES["cards"] = (503, 1, 1)
+    mock = server.create_app(42, token="demo")
+    http = httpx.AsyncClient(transport=httpx.ASGITransport(app=mock))
+
+    async def no_wait(_):
+        pass
+
+    sync = Sync(settings, http, no_wait)
+    if state in ("full", "error", "down"):
+        await sync.run_once()
+    elif state == "running":
+        await sync.run_once()
+        db.start_run(sync.con)
+    elif state == "red":  # core never loses a row, so fake one lost row to show the screen
+        await sync.run_once()
+        rows = stock.parse_file(settings.stocks_file.read_text(encoding="utf-8"))
+        plan = stock.plan(rows, db.catalog_map(sync.con), {"Север": 507001, "Юг": 507002}, {"Север"})
+        counts, _ = stock.balance(rows, plan.outcomes[1:])
+        run_id = db.start_run(sync.con)
+        db.finish_run(sync.con, run_id, "red", f"Баланс строк не сошёлся: {stock.unaccounted(rows, plan.outcomes[1:])}. "
+                      "В API ничего не записано.", [],
+                      len(rows), plan.outcomes[1:], counts, {})
+    server.FAILURES.update(saved)
+    await sync.close()
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> list[str]:
+    """demo: the public demo's look (DEMO=1) on the state's data, shot as demo-*.png."""
+    port = free_port()
+    env = {"DB_PATH": str(folder / "app.sqlite"), "STOCKS_FILE": str(folder / "stocks.csv"), "WB_TOKEN": "demo",
+           "PATH": "/usr/bin:/bin", **({"DEMO": "1"} if demo else {})}
+    proc = subprocess.Popen([str(ROOT / ".venv/bin/uvicorn"), "app.main:create_app", "--factory", "--port",
+                             str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    problems = []
+    try:
+        for _ in range(50):
+            try:
+                httpx.get(f"http://127.0.0.1:{port}/health", timeout=1)
+                break
+            except httpx.HTTPError:
+                time.sleep(0.1)
+        pages = {"main": "/"} if demo or state != "full" else FULL_PAGES
+        name_of = "demo" if demo else state
+        for (size, (w, h)), theme in ((s, t) for s in SIZES.items() for t in ("light", "dark")):
+            page = browser.new_page(viewport={"width": w, "height": h}, color_scheme=theme)
+            shot = out / theme
+            for name, path in pages.items():
+                page.goto(f"http://127.0.0.1:{port}{path}")
+                page.wait_for_load_state("networkidle")
+                overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                if overflow > 0:
+                    problems.append(f"{name_of}/{name}/{size}: horizontal overflow {overflow}px")
+                page.screenshot(path=shot / f"{name_of}-{name}-{size}.png")
+            if demo:
+                for name, button in (("badge", ".top .demo"), ("sync-menu", ".actions [data-toggle] >> nth=0"),
+                                     ("more-menu", ".actions [data-toggle] >> nth=1")):
+                    page.goto(f"http://127.0.0.1:{port}/")
+                    page.locator(button).click()
+                    page.wait_for_timeout(250)
+                    page.screenshot(path=shot / f"demo-{name}-{size}.png")
+            elif state == "full":
+                extras(page, f"http://127.0.0.1:{port}", shot, size)
+            page.close()
+    finally:
+        proc.terminate()
+        err = proc.communicate(timeout=5)[1].decode()
+        problems += [f"{state}: server: {line}" for line in err.splitlines() if "Traceback" in line or "ERROR" in line]
+    return problems
+
+
+def extras(page, base: str, shot: Path, size: str) -> None:
+    """The full state's interactions: side panels, menus, the design system page."""
+    def snap(name: str) -> None:
+        page.wait_for_timeout(250)
+        page.screenshot(path=shot / f"full-{name}-{size}.png")
+    page.goto(base + "/")
+    page.locator("#table tr[data-side]").nth(2).click()
+    page.wait_for_selector("#side .pc img")
+    snap("card")
+    page.keyboard.press("ArrowDown")
+    page.wait_for_timeout(300)
+    page.keyboard.press("Escape")
+    page.goto(base + "/?view=mismatch")
+    page.locator("#table tr[data-side]").first.click()
+    page.wait_for_selector("#side .pc")
+    snap("card-mismatch")
+    page.goto(base + "/?view=log")
+    page.locator("#table tr[data-side] .st-temporary").first.click()
+    page.wait_for_selector("#side .pc .body")
+    snap("call")
+    for name, button in (("attention", ".status [data-toggle]"), ("sync-menu", ".actions [data-toggle] >> nth=0"),
+                         ("more-menu", ".actions [data-toggle] >> nth=1"), ("settings", ".tools .sp + .menu [data-toggle]")):
+        page.goto(base + "/")
+        page.locator(button).click()
+        snap(name)
+    page.goto(base + "/")
+    page.fill("input.search", "кепка")
+    page.wait_for_timeout(700)
+    snap("search")
+    page.goto(base + "/health")  # same origin, so the design system page loads /static
+    page.set_content((ROOT / "docs/design/system.html").read_text(encoding="utf-8").replace("../../app/static/", "/static/"))
+    page.wait_for_timeout(200)
+    page.screenshot(path=shot / f"system-{size}.png", full_page=True)
+
+
+def main() -> None:
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "design" / "shots")
+    for theme in ("light", "dark"):
+        (out / theme).mkdir(parents=True, exist_ok=True)
+    work = out / "_state"
+    problems = []
+    states = STATES
+    for state in states:
+        asyncio.run(build(state, work / state))
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        for state in states:
+            problems += shoot(state, work / state, out, browser)
+        problems += shoot("full", work / "full", out, browser, demo=True)
+        browser.close()
+    print("\n".join(problems) or "no overflow, no server errors")
+    print(f"shots in {out}")
+
+
+if __name__ == "__main__":
+    main()

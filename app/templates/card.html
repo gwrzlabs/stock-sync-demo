@@ -1,0 +1,38 @@
+{#- Side panel: the product of a row. One line per size (chrtId), what the last sync did per warehouse, the file lines. -#}
+{%- set close %}<button class="btn close" type="button" data-close aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>{% endset -%}
+{{ close }}
+<div class="pc">
+{%- if card %}
+  <div class="pc-head"><img src="{{ card.photo }}" alt="{{ card.title }}">
+    <div><h2>{{ card.title }}</h2><p class="dim">{{ card.brand }}</p>
+      <dl><dt>Артикул</dt><dd>{{ card.vendor_code }}</dd><dt>nmID</dt><dd class="mono">{{ card.nm_id }}</dd><dt>Размеров</dt><dd>{{ sizes|length }}</dd></dl>
+      <p class="small dim">Из локального каталога, без запроса к API.</p></div></div>
+  <h3>Остатки по размерам</h3>
+  <table><thead>
+    <tr><th rowspan="2">Размер</th><th rowspan="2">Баркоды</th><th rowspan="2">chrtId</th>
+      {%- for w in whs %}<th class="grp" colspan="{{ 1 if w.closed else 2 }}">{{ w.warehouse }}{% if w.closed %} <span title="Запись в {{ w.warehouse }} выключена в настройках"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>{% endif %}</th>{% endfor %}</tr>
+    <tr>{% for w in whs %}{% if w.closed %}<th class="num">В файле</th>{% else %}<th class="num">Отправлено</th><th class="num">В API</th>{% endif %}{% endfor %}</tr>
+  </thead><tbody>
+  {%- for s in sizes %}<tr class="{{ 'on' if card.chrt_id == s.chrt }}"><td>{{ s.size }}</td><td class="mono">{{ s.barcodes|join('<br>'|safe) }}</td><td class="mono">{{ s.chrt }}</td>
+    {%- for w in whs %}{% set rs = s.at.get(w.warehouse, []) %}{% set sent = rs|selectattr('bucket', 'equalto', 'sent')|first %}
+      {%- if w.closed %}<td class="num {{ 'dim' if not rs }}">{{ rs|map(attribute='amount_text')|join(' + ') if rs else 'нет' }}</td>
+      {%- elif sent %}{% set cr = sent.check_result %}<td class="num {{ 'dim' if cr not in ('ok', 'mismatch') }}">{{ sent.sent_amount|n }}</td><td class="num">{% if cr == 'ok' %}{{ sent.read_amount|n }}{% elif cr == 'mismatch' %}<span class="bad">{{ sent.read_amount|n if sent.read_amount is not none else 'нет' }}</span>{% else %}<span class="dim">{{ results[cr][2] }}</span>{% endif %}</td>
+      {%- elif rs %}<td class="num" colspan="2"><span class="warn">не отправлено</span></td>
+      {%- else %}<td class="num dim" colspan="2">нет в файле</td>{% endif %}
+    {%- endfor %}</tr>{% endfor %}
+  </tbody></table>
+{%- else %}
+  <h2>Баркода нет в каталоге</h2><p class="mono">{{ barcode }}</p>
+  <p>Ни у одной карточки продавца нет этого баркода, поэтому строку не отправили. Обновите каталог или проверьте баркод в файле.</p>
+{%- endif %}
+{%- if run %}
+  <h3>Строки файла, синхронизация в <time data-t="{{ run.started_at }}" data-f="time">{{ run.started_at[11:16] }}</time></h3>
+  <table><thead><tr><th class="num">Строка</th><th>Баркод</th><th>Склад</th><th class="num">В файле</th><th>Итог</th></tr></thead><tbody>
+  {%- for r in lines %}<tr class="{{ 'on' if r.barcode == barcode }}"><td class="num">{{ r.line }}</td><td class="mono">{{ r.barcode }}</td><td>{{ r.warehouse }}</td>
+    <td class="num">{% if r.amount_text %}{{ r.amount_text }}{% else %}<span class="dim">(пусто)</span>{% endif %}</td>
+    <td>{{ r|result }}
+      {%- set why_text = r|reason %}{% if why_text %}<div class="dim small">{{ why_text }}</div>{% endif %}</td></tr>
+  {%- else %}<tr><td colspan="5" class="dim">В файле нет строк с баркодами этого товара.</td></tr>{% endfor %}
+  </tbody></table>
+{%- endif %}
+</div>

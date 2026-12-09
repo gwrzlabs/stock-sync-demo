@@ -1,0 +1,13 @@
+{#- Side panel: one API call from the log. The body is stored only for non-2xx answers. -#}
+<button class="btn close" type="button" data-close aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div class="pc">
+{%- if c %}{% set k = c.status|kind %}
+  <h2>{{ c.method }} {{ c.path }}</h2>
+  <p>Статус <b class="st-{{ k }}">{{ c.status if c.status is not none else 'нет ответа' }}</b>, {{ c.ms }} мс, <time data-t="{{ c.at }}" data-f="sec">{{ c.at[11:19] }}</time></p>
+  {%- if c.carried %}<p>{{ c.carried[:1]|upper }}{{ c.carried[1:] }}.</p>{% endif %}
+  <h3>Тело ответа</h3>
+  {%- if c.body %}<div class="body">{{ c.body|pretty }}</div>
+  {%- else %}<p class="dim">Сервис сохраняет тело ответа, только если код не 2xx.</p>{% endif %}
+{%- else %}<h2>Запрос не найден</h2><p class="dim">Журнал хранит последние 5 000 запросов вне синхронизаций и запросы 50 последних синхронизаций.</p>
+{%- endif %}
+</div>

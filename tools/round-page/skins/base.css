@@ -1,0 +1,11 @@
+[data-ask]:not(tr)>.head>.pen,.q[data-ask]>.pen,[data-ask]:not(tr)>.note-box{display:none!important}
+.block.pen-host[data-ask]>.head>h3{padding-right:0}
+.opt{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+textarea.free{font:inherit;color:inherit;resize:none;field-sizing:content;width:100%;min-height:2.4em}
+[data-fold]:not([data-fold=open]) .fold{display:none}
+tr.note-tr[hidden]{display:none!important}
+pre.cmd{white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.opening{margin:4px 0;display:flex;flex-direction:column;gap:6px;max-width:375px}
+.opening video{width:100%;border-radius:12px;display:block}
+.opening figcaption{font-size:13px;opacity:.7}
+textarea.free:focus{caret-color:currentColor}
