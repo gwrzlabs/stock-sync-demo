@@ -15,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -96,9 +97,12 @@ class Explorer:
         page.wait_for_timeout(300)  # the filters' last swap settles first, or the link below is a stale copy
         if (more := page.locator("#table tr.more a").first).count():  # «Показать ещё» keeps the reader's place in the table
             more.scroll_into_view_if_needed()
-            before = page.evaluate("document.querySelector('#table').scrollTop")
+            before, count = page.evaluate("document.querySelector('#table').scrollTop"), page.locator("#table tbody tr[data-side]").count()
             more.click()
-            page.wait_for_load_state("networkidle")
+            try:  # the next rows must arrive, or the scroll check below proves nothing
+                page.wait_for_function(f"document.querySelectorAll('#table tbody tr[data-side]').length > {count}", timeout=10000)
+            except PlaywrightTimeout:
+                self.note("«Показать ещё» loaded no new rows")
             page.wait_for_timeout(200)
             if (after := page.evaluate("document.querySelector('#table').scrollTop")) < before - 40:
                 self.note(f"«Показать ещё» moved the table from {before:.0f}px to {after:.0f}px")
