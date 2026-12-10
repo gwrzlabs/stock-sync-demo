@@ -16,7 +16,7 @@ Stock and FBS order sync for WB and Ozon. The service reads a warehouse stock fi
 2. `uv sync`
 3. `uv run uvicorn app.main:create_app --factory`, затем откройте `http://127.0.0.1:8000`.
 
-Моки WB и Ozon работают в том же процессе и раз в час возвращаются к исходным данным. Если файлов `data/stocks.csv` и `data/codes.txt` нет, сервис создаёт примеры. Настройки перечислены в `.env.example`: скопируйте его в `.env` и запускайте с `uv run --env-file .env …`.
+Моки WB и Ozon работают в том же процессе и раз в час сбрасывают записанные остатки и поставку. Если файлов `data/stocks.csv` и `data/codes.txt` нет, сервис создаёт примеры. Настройки перечислены в `.env.example`: скопируйте его в `.env` и запускайте с `uv run --env-file .env …`.
 
 ## Файл и правила обработки
 
