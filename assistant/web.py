@@ -1,4 +1,5 @@
-"""The dashboard's «Спросить» side panel: preset questions, a free question, the last answers and the hour's limit."""
+"""The dashboard's assistant card above the table: the last sync's summary, or the answer to a question asked in it.
+The page loads the card with GET /ask after it renders, so a model call never holds up the table."""
 
 import sqlite3
 from urllib.parse import parse_qs
@@ -13,17 +14,16 @@ from assistant import agent
 def router(con: sqlite3.Connection, pages: Jinja2Templates) -> APIRouter:
     r, api = APIRouter(), agent.client()
 
-    def panel(request: Request, said: agent.Answer | None = None, question: str = ""):
-        return pages.TemplateResponse(request, "ask.html", {"on": bool(api), "presets": agent.PRESETS, "model": agent.MODEL, "said": said,
-                                                            "question": question, "recent": agent.recent(con)})
+    async def card(request: Request, question: str = ""):
+        said = await agent.answer(con, api, question or agent.BRIEF, "dashboard") if api else None
+        return pages.TemplateResponse(request, "ask.html", {"on": bool(api), "presets": agent.PRESETS, "said": said, "question": question})
 
     @r.get("/ask", response_class=HTMLResponse)
-    async def show(request: Request):
-        return panel(request)
+    async def summary(request: Request):
+        return await card(request)
 
     @r.post("/ask", response_class=HTMLResponse)
     async def ask(request: Request):
-        question = parse_qs((await request.body()).decode()).get("q", [""])[0].strip()
-        return panel(request, await agent.answer(con, api, question, "dashboard") if question else None, question)
+        return await card(request, parse_qs((await request.body()).decode()).get("q", [""])[0].strip())
 
     return r

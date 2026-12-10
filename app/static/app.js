@@ -1,5 +1,5 @@
 // The dashboard's page script. Loaded in <head>, so the theme applies before the first paint; the rest waits for the DOM.
-// Settings (theme, time zone, page refresh, hidden columns) live in localStorage. Data comes from the server through htmx.
+// Settings (theme, time zone, page refresh, hidden columns, the folded assistant card) live in localStorage. Data comes from the server through htmx.
 (() => {
   const get = (k, d) => localStorage.getItem(k) ?? d;
   const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -9,6 +9,7 @@
   };
   theme();
   dark.addEventListener("change", theme);
+  const brief = () => document.getElementById("brief");
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -69,6 +70,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     times(); columns();
+    if (get("brief", "open") === "closed") brief()?.classList.add("closed");  // the assistant card stays folded once folded
     const pick = (id, key, d) => { const el = $(id); if (el) el.value = get(key, d); };
     pick("#set-theme", "theme", "system"); pick("#set-tz", "tz", "Europe/Moscow"); pick("#set-refresh", "refresh", "15");
     const notice = document.body.dataset.notice;
@@ -113,8 +115,7 @@
         () => toast(`Скопировано в формате файла: строк ${t.trim().split("\n").length - 1}.`), () => toast("Браузер не дал доступ к буферу обмена.")));
       return;
     }
-    const ask = e.target.closest("a[data-side]");
-    if (ask) { e.preventDefault(); open(ask); return; }
+    if (e.target.closest("[data-fold]")) { localStorage.setItem("brief", brief().classList.toggle("closed") ? "closed" : "open"); return; }
     const tr = e.target.closest("#table tr[data-side]");
     if (tr && !e.target.closest("a")) open(tr);
   });

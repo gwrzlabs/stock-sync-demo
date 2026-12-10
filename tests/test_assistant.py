@@ -130,22 +130,26 @@ async def test_bot_ask_is_for_allowed_chats_only(synced):
     assert "/ask" in await bot.reply(7, "/help")
 
 
-async def test_the_ask_panel_renders_with_and_without_a_key(tmp_path, monkeypatch):
+async def test_the_assistant_card_summarizes_once_per_sync_and_answers_questions(tmp_path, monkeypatch):
     from app.main import create_app
 
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    app = create_app(Settings(tmp_path / "app.sqlite", tmp_path / "stocks.csv", "", "", "demo", frozenset({"Север"}),
-                              codes_file=tmp_path / "codes.txt"))
-    page = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://app")
+    def app_with(client):
+        monkeypatch.setattr(agent, "client", client)
+        app = create_app(Settings(tmp_path / "app.sqlite", tmp_path / "stocks.csv", "", "", "demo", frozenset({"Север"}),
+                                  codes_file=tmp_path / "codes.txt"))
+        return app, httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://app")
+
+    app, page = app_with(lambda: None)
     await app.state.sync.run_once()
-    assert 'data-side="/ask"' in (await page.get("/")).text
+    assert 'id="brief" hx-get="/ask" hx-trigger="load"' in (await page.get("/")).text  # the page never waits for the model
     assert "ANTHROPIC_API_KEY" in (await page.get("/ask")).text
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
-    app = create_app(Settings(tmp_path / "app.sqlite", tmp_path / "stocks.csv", "", "", "demo", frozenset({"Север"}),
-                              codes_file=tmp_path / "codes.txt"))
-    page = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://app")
-    panel = (await page.get("/ask")).text
-    assert agent.PRESETS[0] in panel and "из 5" not in panel
+    model = Model([], "Синхронизация прошла, прогон 1: не отправлено 49 строк.")
+    app, page = app_with(lambda: model)
+    card = (await page.get("/ask")).text
+    assert "Сводка ассистента" in card and "не отправлено 49 строк" in card and agent.PRESETS[0] in card
+    assert "сохранённый ответ" in (await page.get("/ask")).text and len(model.requests) == 1  # one paid summary per sync
+    asked = (await page.post("/ask", content=f"q={agent.PRESETS[1]}")).text
+    assert f"<b>{agent.PRESETS[1]}</b>" in asked and "к сводке" in asked and len(model.requests) == 2
 
 
 async def test_the_mcp_server_answers_over_stdio(synced):

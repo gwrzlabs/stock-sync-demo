@@ -114,8 +114,6 @@
   <a href="/?view=supply" class="{{ 'on' if view == 'supply' }}">Поставки<span>{{ oc.supply }}</span></a>
   <i></i>
   <a href="/?{{ mq }}view=log" class="{{ 'on' if view == 'log' }}">Журнал API{% if log_n is defined %}<span>{{ log_n }}</span>{% endif %}</a>
-  <i></i>
-  <a href="#ask" data-side="/ask" data-line="ask">Спросить</a>
 </nav>
 <div class="tools">
   {%- if ord %}
@@ -180,6 +178,12 @@
 <div class="note">Синхронизация остановилась до проверки строк, остатки не отправлены. Причина в строке статуса и в запросах ниже.</div>
 {%- endif %}
 
+{%- if run %}
+{#- The assistant's card: ask.html, loaded after the page so a model call never holds up the table -#}
+<section class="brief" id="brief" hx-get="/ask" hx-trigger="load" aria-label="Ассистент" aria-live="polite">
+  <div class="said"><p class="thinking"><i></i><i></i><i></i> Ассистент читает последнюю синхронизацию…</p></div>
+</section>
+{%- endif %}
 <div class="main" id="main">
 <div class="wrap" id="table" hx-boost="true" hx-target="#table" hx-select="#table" hx-swap="outerHTML">
 {%- if not run %}

@@ -20,8 +20,10 @@ BUDGET = float(os.environ.get("ASSISTANT_BUDGET", "0.02"))  # $ an hour, dashboa
 STEPS = 6
 MAX_TOKENS = 2048  # per step, thinking included
 PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-opus-5-5": (4.00, 20.00), "claude-sonnet-5-5": (2.00, 10.00)}  # $ per 1M in, out
-PRESETS = ("Почему часть строк не отправлена?", "Какие ошибки API были в последней синхронизации и что с ними стало?",
-           "Какие задания WB ждут код маркировки?", "Сколько строк не дошло до Ozon и почему?")
+BRIEF = ("Что важно в последней синхронизации? Три-четыре предложения: прошла ли она, сколько строк не отправлено и почему, "
+         "что не сошлось с API, ждут ли задания код маркировки.")  # the dashboard card's summary, answered once per sync
+PRESETS = ("Почему часть строк не отправлена?", "Какие ошибки API были?", "Какие задания ждут код маркировки?",
+           "Что не дошло до Ozon?")
 SYSTEM = """You answer questions from a seller's staff about a service that syncs warehouse stock to the WB and Ozon \
 marketplaces and assembles WB orders with marking codes. Use only facts the tools return; call the tools before you \
 answer. Answer in Russian, in two to six plain sentences or a short list, no tables, no markdown headings. Name the run \
@@ -65,11 +67,6 @@ def pause(con: sqlite3.Connection) -> int:
     return 0
 
 
-def recent(con: sqlite3.Connection, n: int = 6) -> list[sqlite3.Row]:
-    con.execute(TABLE)
-    return con.execute("SELECT * FROM asks ORDER BY id DESC LIMIT ?", (n,)).fetchall()
-
-
 async def answer(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, question: str, source: str) -> Answer:
     """The entry point for the dashboard and the bot: saved preset answers, the spending pause, the answer."""
     question = question.strip()[:500]
@@ -77,7 +74,7 @@ async def answer(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, 
         return Answer("Ассистент выключен: не задан ANTHROPIC_API_KEY.")
     con.execute(TABLE)
     runs = ",".join(str(r["id"]) for m in ("wb", "ozon") if (r := db.last_run(con, m)))
-    if question in PRESETS and (saved := con.execute("SELECT * FROM asks WHERE question = ? AND runs = ? AND paid = 1 "
+    if question in (BRIEF, *PRESETS) and (saved := con.execute("SELECT * FROM asks WHERE question = ? AND runs = ? AND paid = 1 "
                                                      "ORDER BY id DESC", (question, runs)).fetchone()):
         return Answer(saved["answer"], saved["model"], saved["steps"], saved["tools"], 0, 0, 0.0, 0.0)
     if wait := pause(con):

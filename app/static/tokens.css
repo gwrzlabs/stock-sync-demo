@@ -22,6 +22,8 @@
   --purple: #7e3fb0; --purple-bg: #f5eefb;
   /* marketplace names, as in the reports */
   --wb: #7a2fc4; --ozon: #1f5fff;
+  /* the assistant: text the model wrote gets this accent, the gradient fills and the sparkle (round 8, layout 2) */
+  --ai: #7c3aed; --ai2: #2563eb; --ai-bg: #f6f3ff; --ai-line: #ddd3fb; --ai-text: #5b21b6; --ai-fill: #7c3aed; --ai-fill2: #2563eb;
 }
 
 :root[data-theme="dark"] {
@@ -36,4 +38,5 @@
   --orange: #f59e4c; --orange-bg: #2e2013;
   --purple: #c084fc; --purple-bg: #261a33;
   --wb: #c08bff; --ozon: #7aa2ff;
+  --ai: #a78bfa; --ai2: #60a5fa; --ai-bg: #1e1a2e; --ai-line: #3b3258; --ai-text: #c4b5fd; --ai-fill: #6d28d9; --ai-fill2: #1d4ed8;
 }

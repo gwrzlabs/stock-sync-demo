@@ -172,12 +172,40 @@ td.code { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 .steps li::before { position: absolute; left: 0; top: 6px; font-weight: 700; }
 .steps li.ok::before { content: "✓"; color: var(--ok); } .steps li.no::before { content: "✕"; color: var(--err); }
 .steps li.wait::before { content: "…"; color: var(--muted); }
-/* «Спросить» panel */
-.ask .presets { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin: 12px 0; }
-.ask .presets .btn { text-align: left; }
-.ask form { display: flex; gap: 6px; }
-.ask form input { flex: 1; }
-.ask .thinking { display: none; }
-.ask:has(.htmx-request) .thinking, .ask:has(button[disabled]) .thinking { display: block; }
-.ask .said { border-top: 1px solid var(--line); padding: 10px 0; }
-.ask .said p { white-space: pre-wrap; margin: 4px 0 6px; }
+/* The assistant's card above the table (ask.html): a summary or an answer on the left, the question box on the right */
+.brief { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 22px; margin: 10px var(--s4) 6px;
+  padding: 12px 16px 12px 18px; border: 1px solid var(--ai-line); border-radius: 10px; background: var(--ai-bg); }
+.brief::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: linear-gradient(var(--ai), var(--ai2)); }
+.brief .spark { width: 15px; height: 15px; flex: none; color: var(--ai); }
+.brief .hd { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; padding-right: 90px; }
+.brief .hd .spark { align-self: center; }
+.brief .hd b { color: var(--ai-text); }
+.brief .hd small { color: var(--muted); font-size: var(--t-small); }
+.brief .hd a { color: var(--ai-text); font-size: var(--t-small); text-decoration: underline; }
+.brief .answer { margin: 0; white-space: pre-line; line-height: 1.55; max-height: 220px; overflow: auto; }
+.brief .meta { display: block; margin-top: 6px; color: var(--muted); font-size: var(--t-tiny); }
+.brief .thinking { display: none; margin: 4px 0; color: var(--muted); font-size: var(--t-small); align-items: center; gap: 6px; }
+.brief .thinking i { width: 6px; height: 6px; border-radius: 50%; background: var(--ai); animation: dot 1.2s infinite; }
+.brief .thinking i:nth-child(2) { animation-delay: .2s; } .brief .thinking i:nth-child(3) { animation-delay: .4s; }
+@keyframes dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+.brief > .said:only-child .thinking, .brief:has(.htmx-request) .thinking, .brief:has(button[disabled]) .thinking { display: flex; }
+.brief:has(.htmx-request) .answer, .brief:has(button[disabled]) .answer, .brief:has(button[disabled]) .meta { display: none; }
+.brief .side-q { display: flex; flex-direction: column; gap: 8px; justify-content: center; padding-left: 20px; border-left: 1px solid var(--ai-line); }
+.brief .lbl { color: var(--muted); font-size: var(--t-small); }
+.brief .ai-input { display: flex; align-items: center; gap: 8px; height: 34px; margin: 0; padding: 0 4px 0 10px; border: 1px solid var(--ai-line);
+  border-radius: 8px; background: var(--surface); }
+.brief .ai-input:focus-within { border-color: var(--ai); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ai) 18%, transparent); }
+.brief .ai-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; }
+.brief .send { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 6px; color: #fff; cursor: pointer;
+  background: linear-gradient(120deg, var(--ai-fill), var(--ai-fill2)); }
+.brief .send svg { width: 14px; height: 14px; }
+.brief .sugg { display: flex; flex-wrap: wrap; gap: 6px; }
+.brief .sugg button { padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text);
+  font: inherit; font-size: var(--t-small); cursor: pointer; }
+.brief .sugg button:hover { border-color: var(--ai); color: var(--ai-text); }
+.brief .fold { position: absolute; top: 8px; right: 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t-small); cursor: pointer; }
+.brief .fold span + span, .brief.closed .fold span:first-child { display: none; }
+.brief.closed .fold span + span { display: inline; }
+.brief.closed { grid-template-columns: 1fr; padding-top: 7px; padding-bottom: 7px; }
+.brief.closed .answer, .brief.closed .meta, .brief.closed .thinking, .brief.closed .side-q, .brief.closed .hd small { display: none !important; }
+.brief.closed .hd { margin: 0; }

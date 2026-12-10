@@ -56,10 +56,11 @@ async def build(state: str, folder: Path) -> None:
         await sync.run_once()
     if state == "full":  # the supply assembled once: orders in every state
         await sync.assemble()
-        sync.con.execute(agent.TABLE)  # two saved answers, for the «Спросить» panel's layout only (no API call is made)
+        sync.con.execute(agent.TABLE)  # saved answers for the assistant card's layout only: the page makes no API call
+        runs = ",".join(str(r["id"]) for m in ("wb", "ozon") if (r := db.last_run(sync.con, m)))
         for q, a, tools_used, cost in SAMPLE_ASKS:
-            sync.con.execute("INSERT INTO asks VALUES (NULL, ?, 'dashboard', ?, ?, ?, 3, ?, 4000, 300, ?, 6.2, '1,2', 1)",
-                             (db.now(), q, a, agent.MODEL, tools_used, cost))
+            sync.con.execute("INSERT INTO asks VALUES (NULL, ?, 'dashboard', ?, ?, ?, 3, ?, 4000, 300, ?, 6.2, ?, 1)",
+                             (db.now(), q, a, agent.MODEL, tools_used, cost, runs))
     elif state == "running":
         await sync.run_once()
         db.start_run(sync.con)
@@ -77,8 +78,11 @@ async def build(state: str, folder: Path) -> None:
 
 
 SAMPLE_ASKS = [
-    ("Почему часть строк не отправлена?", ("В прогоне 1 не отправлены 49 строк из 1 579. Ошибка в остатке: 20 строк, например "
-     "строка 304 с остатком «-3». Дубли с разными остатками: 10 строк. Неизвестный баркод: 8, неизвестный склад: 3. "
+    (agent.BRIEF, ("Синхронизация прошла, но два размера не сошлись с API: строки 74 и 587. На Север ушли 1 211 строк, "
+     "API подтвердил 1 209. 49 строк не отправлены из-за ошибок в файле, ещё 319 относятся к закрытому складу Юг. "
+     "Код маркировки ждут 4 задания WB."), "run_summary, orders_status", 0.0012),
+    ("Почему часть строк не отправлена?", ("В прогоне 1 не отправлены 49 строк из 1 579. «Ошибка в строке»: 20 строк, например "
+     "строка 304 с остатком «-3». «Дубли с разными остатками»: 10 строк. «Неизвестный баркод»: 8, «Неизвестный склад»: 3. "
      "Ещё 319 строк относятся к закрытому складу Юг."), "run_summary, api_log", 0.0012),
     ("Какие задания WB ждут код маркировки?", ("Ждут код 4 задания: 4100000084, 4100000091, 4100000098 и 4100000105. "
      "В файле кодов нет кодов с их GTIN, поэтому в поставку они не добавлены."), "orders_status", 0.0006)]
@@ -157,8 +161,9 @@ def extras(page, base: str, shot: Path, size: str) -> None:
     page.wait_for_selector("#side .pc .steps")
     snap("order")
     page.goto(base + "/")
-    page.locator('a[data-side="/ask"]').click()
-    page.wait_for_selector("#side .ask .said")
+    page.wait_for_selector("#brief .sugg button")
+    page.locator("#brief .sugg button").first.click()
+    page.wait_for_selector("#brief .hd a")
     snap("ask")
     page.goto(base + "/?view=log")
     page.locator("#table tr[data-side] .st-temporary").first.click()
