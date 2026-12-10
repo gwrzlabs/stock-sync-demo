@@ -120,7 +120,7 @@ class Explorer:
         if fold := self.visible("#brief [data-fold]"):
             fold[0].click()
             self.check("assistant card folded")
-            fold[0].click()
+            page.locator(".tools .brief-open").click()  # the tools row's «Сводка» brings it back
             self.check("assistant card unfolded")
         if chip := self.visible("#brief .sugg button"):
             chip[0].click()  # the first preset has a saved answer in the full state: no API call

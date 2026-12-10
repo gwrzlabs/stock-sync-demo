@@ -30,7 +30,7 @@
 {%- set mq = 'm=' ~ f.m ~ '&' if f.m != 'wb' else '' -%}
 <body data-run="{{ run.id if run else '' }}" data-status="{{ run.status if run else '' }}" data-notice="{{ notice or '' }}" data-say="{{ say }}">
 <header class="top">
-  <h1>{{ 'Заказы' if ord else 'Остатки' }}</h1>
+  <h1 class="sr">{{ 'Заказы' if ord else 'Остатки' }}</h1>
   {%- if markets|length > 1 and not ord %}
   <nav class="seg" aria-label="Маркетплейс">{% for k, name in markets.items() %}<a href="/?m={{ k }}" class="mp-{{ k }} {{ 'on' if f.m == k }}">{{ name }}</a>{% endfor %}</nav>
   {%- endif %}
@@ -47,7 +47,7 @@
     </div></span>
   {%- endif %}
   <div class="status">
-    {%- if ord %}<span class="lead">· {% if supply %}поставка {{ supply.id }}, статус «не загружен»{% else %}активной поставки нет{% endif %} ·</span>
+    {%- if ord %}<span class="lead">{% if supply %}поставка {{ supply.id }}, статус «не загружен»{% else %}активной поставки нет{% endif %} ·</span>
       {%- if oc.waiting %}<a class="warning lead" href="/?view=orders&state=waiting">{{ plural(oc.waiting, 'задание ждёт', 'задания ждут', 'заданий ждут') }} код</a>{% elif oc.rejected %}<a class="error lead" href="/?view=orders&state=rejected">код отклонён: {{ oc.rejected }}</a>{% else %}<span class="ok">коды на месте</span>{% endif %}
     {%- elif not run %}<span class="lead">· синхронизаций ещё не было</span>
     {%- elif running %}<span class="running-dot" style="color: var(--accent)"></span><span class="lead">идёт синхронизация, начата в {{ when(run.started_at) }}{% if shown %}. Ниже строки прошлой синхронизации{% endif %}</span>
@@ -153,6 +153,7 @@
   <span id="shown">{% if total < in_view %}найдено {{ total|n }} из {{ in_view|n }}{% if total > rows|length %}, показано {{ (rows|length)|n }}{% endif %}{% else %}показано {{ (rows|length)|n }}{% if total > rows|length %} из {{ total|n }}{% endif %}{% endif %}</span>
   {%- endif %}
   <span class="sp"></span>
+  {%- if run %}<button class="btn brief-open" type="button" data-fold aria-label="Показать сводку ассистента"><svg class="spark" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6 5.6 1.9-5.6 1.9L12 17l-1.9-5.6-5.6-1.9 5.6-1.9z"/></svg>Сводка</button>{% endif %}
   {#- Export and settings are icon buttons: their tooltips and labels name them, the menus say the rest. -#}
   {%- if rows is defined %}
   {%- set csv = url(limit='', view=view)|replace('/?', '/rows.csv?', 1) %}

@@ -9,7 +9,7 @@
   };
   theme();
   dark.addEventListener("change", theme);
-  const brief = () => document.getElementById("brief");
+  document.documentElement.classList.toggle("brief-closed", get("brief", "open") === "closed");  // before paint: no flash
 
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -70,7 +70,6 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     times(); columns();
-    if (get("brief", "open") === "closed") brief()?.classList.add("closed");  // the assistant card stays folded once folded
     const pick = (id, key, d) => { const el = $(id); if (el) el.value = get(key, d); };
     pick("#set-theme", "theme", "system"); pick("#set-tz", "tz", "Europe/Moscow"); pick("#set-refresh", "refresh", "15");
     const notice = document.body.dataset.notice;
@@ -115,7 +114,9 @@
         () => toast(`Скопировано в формате файла: строк ${t.trim().split("\n").length - 1}.`), () => toast("Браузер не дал доступ к буферу обмена.")));
       return;
     }
-    if (e.target.closest("[data-fold]")) { localStorage.setItem("brief", brief().classList.toggle("closed") ? "closed" : "open"); return; }
+    if (e.target.closest("[data-fold]")) {  // the card's «Свернуть» and the tools row's «Сводка» toggle the same class
+      localStorage.setItem("brief", document.documentElement.classList.toggle("brief-closed") ? "closed" : "open"); return;
+    }
     if (e.target.closest("tr.more a")) keep = $("#table").scrollTop;  // «Показать ещё»: the new table keeps the reader's place
     const tr = e.target.closest("#table tr[data-side]");
     if (tr && !e.target.closest("a")) open(tr);

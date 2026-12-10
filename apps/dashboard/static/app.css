@@ -215,8 +215,10 @@ td.code { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
   font: inherit; font-size: var(--t-small); cursor: pointer; }
 .brief .sugg button:hover { border-color: var(--ai); color: var(--ai-text); }
 .brief .fold { position: absolute; top: 8px; right: 10px; border: 0; background: none; color: var(--muted); font: inherit; font-size: var(--t-small); cursor: pointer; }
-.brief .fold span + span, .brief.closed .fold span:first-child { display: none; }
-.brief.closed .fold span + span { display: inline; }
-.brief.closed { grid-template-columns: 1fr; padding-top: 7px; padding-bottom: 7px; }
-.brief.closed .answer, .brief.closed .meta, .brief.closed .thinking, .brief.closed .side-q, .brief.closed .hd small { display: none !important; }
-.brief.closed .hd { margin: 0; }
+/* folded: the card leaves the page and a «✦ Сводка» button in the tools row brings it back (class set before paint) */
+.brief-closed #brief { display: none; }
+.tools .brief-open { display: none; color: var(--ai-text); background: var(--ai-bg); border-color: var(--ai-line); font-weight: 600; }
+.tools .brief-open .spark { width: 14px; height: 14px; color: var(--ai); }
+.brief-closed .tools .brief-open { display: inline-flex; }
+/* the page title stays for screen readers; on screen the tabs already say which screen is open */
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
