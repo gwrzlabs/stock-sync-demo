@@ -8,6 +8,7 @@ data/codes.txt
 .claude/skills/unslop
 .claude/skills/plain-language
 .claude/skills/voices
+.claude/skills/favicon
 .DS_Store
 .pytest_cache/
 .ruff_cache/

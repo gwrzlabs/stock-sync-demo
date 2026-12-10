@@ -83,26 +83,38 @@ async def test_sheets_get_both_tabs_and_bad_thresholds_reach_the_dashboard(synce
     assert [i["line"] for i in issues] == [3, 4]
 
 
-async def test_bot_answers_its_three_commands(synced):
-    sync, bot, _, _ = synced
+async def test_bot_answers_short_and_its_buttons_open_the_details(synced):
+    sync, bot, _, sent = synced
     vc = sync.con.execute("SELECT vendor_code FROM catalog WHERE market = 'wb' ORDER BY vendor_code LIMIT 1").fetchone()[0]
-    answer = bot.answer(f"/stock {vc.lower()}")
-    assert answer.startswith(vc) and "Север: в файле" in answer and ("отправлено" in answer or "не отправлено" in answer)
-    assert "нет в последней синхронизации" in bot.answer("/stock nothing")
-    last = bot.answer("/last")
-    assert last.startswith("WB: синхронизация") and "Ozon:" in last and "https://demo" in last
-    assert bot.answer("/orders").startswith("Заданий WB: 40.")
-    assert "/stock" in bot.answer("/start")
+    text, buttons = bot.answer(vc.lower())  # a bare article works like /stock
+    assert text.startswith(f"<b>{vc}</b>") and "<pre>" in text and ("✓" in text or "✗" in text) and bot.answer(f"/stock {vc}")[0] == text
+    assert "Не нашёл" in bot.answer("/stock nothing")[0]
+    text, buttons = bot.answer("/last")
+    assert "Синхронизация" in text and "WB" in text and "Ozon" in text and len(text.splitlines()) <= 6  # short first
+    assert ("WB подробно", "/last wb") in buttons and ("Панель ↗", "https://demo") in buttons
+    detail, _ = bot.answer("/last wb")
+    assert "Строк в файле" in detail and "Не отправлено" in detail and "API " in detail
+    text, buttons = bot.answer("/orders")
+    assert text.startswith("<b>Задания WB: 40</b>") and all(cmd.startswith("/orders ") for _, cmd in buttons)
+    assert "CP-0173" in bot.answer("/start")[0]
+    sent.clear()  # a tap on a button runs its command
+    await bot.handle({"callback_query": {"id": "q1", "data": "/last wb", "message": {"chat": {"id": 7}}}})
+    assert [m["method"] for m in sent] == ["answerCallbackQuery", "sendMessage"] and sent[-1]["text"] == detail
+    assert sent[-1]["parse_mode"] == "HTML"
+    await bot.handle({"message": {"chat": {"id": 7}, "text": "/start"}})  # newcomers get the picture and first buttons
+    assert sent[-1]["method"] == "sendPhoto" and sent[-1]["photo"] == "https://demo/static/bot-intro.png"
+    assert "CP-0173" in sent[-1]["caption"] and len(sent[-1]["reply_markup"]["inline_keyboard"]) == 2
+    assert "Как пользоваться" in bot.answer("/help")[0]
 
 
 async def test_alerts_go_to_allowed_chats_only(synced, monkeypatch):
     sync, bot, _, sent = synced
     alerts = [m for m in sent if m["method"] == "sendMessage"]
     assert alerts and {m["chat_id"] for m in alerts} == {42}
-    assert any("Остаток ниже порога: TS-0001" in m["text"] for m in alerts)  # 1000 pieces is more than any article holds
+    assert any("Ниже порога: <code>TS-0001</code>" in m["text"] for m in alerts)  # 1000 pieces is more than any article holds
     sent.clear()
     monkeypatch.setitem(server.FAILURES, "write", (503, 1, 1))  # a red sync on WB
     await sync.run_once()
-    assert any(m["text"].startswith("WB: синхронизация") and "не прошла" in m["text"] for m in sent)
+    assert any(m["text"].startswith("❌ WB") and "не прошла" in m["text"] for m in sent)
     await bot.handle({"message": {"chat": {"id": 7}, "text": "/orders"}})  # anyone may read
-    assert sent[-1]["chat_id"] == 7 and sent[-1]["text"].startswith("Заданий WB")
+    assert sent[-1]["chat_id"] == 7 and sent[-1]["text"].startswith("<b>Задания WB")

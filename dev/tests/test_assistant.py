@@ -124,10 +124,10 @@ async def test_saved_preset_answers_and_the_spending_pause(synced, monkeypatch):
 async def test_bot_ask_is_for_allowed_chats_only(synced):
     bot = Bot(synced, "123:abc", {42}, "")
     bot.ai = Model([], "Ответ ассистента.")
-    assert "разрешённых" in await bot.reply(7, "/ask что с остатками?")
-    assert await bot.reply(42, "/ask что с остатками?") == "Ответ ассистента."
-    assert "Напишите вопрос" in await bot.reply(42, "/ask")
-    assert "/ask" in await bot.reply(7, "/help")
+    assert "разрешённых" in (await bot.reply(7, "/ask что с остатками?"))[0]
+    assert await bot.reply(42, "/ask что с остатками?") == ("Ответ ассистента.", [])
+    assert "Напишите вопрос" in (await bot.reply(42, "/ask"))[0]
+    assert "/ask" in (await bot.reply(7, "/help"))[0]
 
 
 async def test_the_assistant_card_summarizes_once_per_sync_and_answers_questions(tmp_path, monkeypatch):

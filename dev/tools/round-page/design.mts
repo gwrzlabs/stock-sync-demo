@@ -15,7 +15,10 @@ const title = t > 0 ? process.argv[t + 1]! : "Design round";
 const read = (p: string) => readFileSync(join(HERE, p), "utf8");
 const css = read("skins/base.css") + read("skins/notion.css") + read("skins/design.css");
 const pen = readFileSync(join(HERE, "answer-pen.html"), "utf8");
+// The gray tab icon every throwaway page shares (the global favicon skill's throwaway.svg).
+const ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%236b7280'/%3E%3Cpath d='M14.5 9h13l6 6v24h-19z' fill='none' stroke='%23ffffff' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M20 24h8.5M20 31h8.5' fill='none' stroke='%23ffffff' stroke-width='3.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E";
 const html = `<title>${title}</title>
+<link rel="icon" type="image/svg+xml" href="${ICON}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>${css}</style>
 ${readFileSync(input, "utf8")}

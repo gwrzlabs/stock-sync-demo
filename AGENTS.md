@@ -15,7 +15,7 @@ Stock sync and FBS orders for WB and Ozon against mock APIs, with a dashboard, a
 
 **Code**
 - Few folders, one job each. `apps/` holds what runs: `apps/dashboard/` (dashboard, sync), `apps/bot/` (Telegram bot, Sheets; uses `core/`, `apps/dashboard/` and `apps/assistant/` modules, never the dashboard's routes or templates), `apps/assistant/` (Claude tools, the question loop, MCP server). `core/` holds what they share: `core/rules/` (no I/O, clock or network) and `core/markets/` (WB and Ozon API clients). `dev/` holds `dev/mock/` (the demo runs on it), `dev/tests/`, `dev/tools/` and the local `dev/design/` and `dev/out/`. Then `docs/`. Ask before adding a folder or a root file.
-- Files up to 300 lines. Product code (`core/`, `apps/dashboard/`, `apps/bot/`) stays under 1,500 lines; mocks and tests are counted apart, and `apps/assistant/` has its own 400. Going 10 to 20% over is allowed only when nothing else can be cut, with the reason in `docs/decisions.md`.
+- Files up to 300 lines. Product code (`core/`, `apps/dashboard/`) stays under 1,500 lines; mocks and tests are counted apart, `apps/bot/` has its own 300 and `apps/assistant/` its own 400. Going 10 to 20% over is allowed only when nothing else can be cut, with the reason in `docs/decisions.md`.
 - Prefer deleting code to adding it. No secrets in code, logs, commits or prompts. Questions from the dashboard and the bot pause once the last hour's answers cost `ASSISTANT_BUDGET`, every Anthropic API call is logged with its cost, and the benchmark asks before it spends.
 
 **Tests**
@@ -27,9 +27,10 @@ Stock sync and FBS orders for WB and Ozon against mock APIs, with a dashboard, a
 - The README is in Russian and short, in the order set in `docs/specs/README.md`. Russian text needs correct number and gender agreement.
 - Code style for identifiers, paths, API paths, commands and config keys. Bold only for a list item's lead-in or one status line. Reports color marketplace names.
 - Owner picks go on an HTML page with pick buttons (`dev/tools/round-page/`, `dev/tools/report/`), never as links in chat.
+- Favicons: the app uses `apps/dashboard/static/favicon.svg`. Round pages and reports use the gray page icon that `dev/tools/round-page/design.mts` adds.
 
 **Skills**
-- `.claude/skills/` holds the project's skills: `architect`, `structure-review`, `bug-fix`, `design` and `layout-explore` (six layouts on real data when a screen feels poor). The writing skills (`unslop`, `plain-language`, `voices`) are local links, not in git.
+- `.claude/skills/` holds the project's skills: `architect`, `structure-review`, `bug-fix`, `design` and `layout-explore` (six layouts on real data when a screen feels poor). The writing skills (`unslop`, `plain-language`, `voices`) and `favicon` are local links, not in git.
 - Never run or import a file from another repo. Copy it into `dev/tools/`.
 
 **Working notes (local, never in git)**

@@ -1,8 +1,10 @@
-"""Telegram bot: /stock, /last, /orders and alerts after each sync. Uses core, apps/dashboard/db.py, apps/dashboard/orders.py and apps/dashboard/sync.py,
-never the dashboard's routes or templates. Updates come by long polling, or by webhook where the app runs as a function."""
+"""Telegram bot: short answers with buttons for the details, alerts after each sync. Uses core and the dashboard's db,
+orders, sync and views modules, never its routes or templates. A button sends its command back, so a tap and a typed
+command give the same answer. Updates come by long polling, or by webhook where the app runs as a function."""
 
 import asyncio
 import os
+from html import escape as e
 
 import httpx
 from fastapi import APIRouter, Request
@@ -10,13 +12,30 @@ from fastapi import APIRouter, Request
 from apps.assistant import agent
 from apps.dashboard import db, orders
 from apps.dashboard.sync import NAMES, Sync
+from apps.dashboard.views import LABELS, PROBLEMS
 from core.markets.http import Api, ApiError, status_kind
 from core.rules.words import number as n
 
-HELP = ("Команды:\n/stock артикул или баркод: остатки по складам из последней синхронизации\n"
-        "/last: итог последней синхронизации\n/orders: задания WB и коды маркировки\n"
-        "/ask вопрос: ответ ИИ-ассистента по данным (только в разрешённых чатах)")
-CHECK = {"ok": "подтверждено", "mismatch": "не сошлось", "write_failed": "не записано", "read_failed": "не проверено"}
+ASK = "Напишите артикул или баркод, например <code>CP-0173</code>"
+START = ("<b>Stock Helper</b> показывает остатки и заказы WB и Ozon из демо-панели синхронизации. Данные тестовые, "
+         "новые заказы приходят каждые 30 минут.\n\nНажмите кнопку ниже или напишите артикул, например <code>CP-0173</code>.")
+GUIDE = ("<b>Как пользоваться</b>\n\n<b>Остатки товара</b>\n" + ASK + "\n✓ API подтвердил · ⚠ не сошлось · ✗ не отправлено\n\n"
+         "<b>/last</b>  итог последней синхронизации\nКнопки «подробно» открывают отчёт по WB и Ozon\n\n"
+         "<b>/orders</b>  задания WB и коды маркировки\nКнопки открывают список заданий\n\n"
+         "<b>/ask</b>  вопрос ИИ-ассистенту по данным\n<code>/ask почему не отправлены строки?</code>\n\n"
+         "<i>Данные демо, с Wildberries и Ozon проект не связан</i>")
+FIRST = [("Остатки CP-0173", "CP-0173"), ("Итог синхронизации", "/last"), ("Задания", "/orders"), ("Как пользоваться", "/help")]
+MARK = {"ok": "✓", "mismatch": "⚠ не сошлось", "write_failed": "✗ не записано", "read_failed": "? не проверено"}
+STATE = {"ready": "готово", "waiting": "ждут код", "found": "код найден", "rejected": "код отклонён", "plain": "без маркировки"}
+Reply = tuple[str, list[tuple[str, str]]]  # the HTML text and its buttons: (label, command or https link)
+
+
+def table(rows: list[tuple]) -> str:
+    """Columns in a monospace block: numbers aligned right, text left."""
+    w = [max(len(str(r[i])) for r in rows) for i in range(len(rows[0]))]
+    right = [[str(c).replace(" ", "").isdigit() for c in r] for r in rows]
+    return "<pre>" + "\n".join("  ".join(e(str(c)).rjust(w[i]) if right[j][i] else e(str(c)).ljust(w[i]) for i, c in enumerate(r)).rstrip()
+                               for j, r in enumerate(rows)) + "</pre>"
 
 
 class Bot:
@@ -31,70 +50,82 @@ class Bot:
         chats = {int(c) for c in os.environ.get("TELEGRAM_CHATS", "").replace(" ", "").split(",") if c.lstrip("-").isdigit()}
         return cls(sync, token, chats, os.environ.get("PUBLIC_URL", "")) if token else None
 
-    # --- answers: plain text from the database, no network ---
+    # --- answers: HTML from the database, no network ---
 
-    def answer(self, text: str) -> str:
+    def answer(self, text: str) -> Reply:
         cmd, _, arg = text.strip().partition(" ")
-        cmd = cmd.split("@")[0].lower()
-        if cmd == "/stock":
-            return self.stock(arg.strip()) if arg.strip() else "Напишите артикул или баркод: /stock TS-0001"
+        cmd, arg = cmd.split("@")[0].lower(), arg.strip()
+        if not cmd.startswith("/") or cmd == "/stock":  # a bare article or barcode is the most common message
+            return self.stock(arg if cmd == "/stock" else text.strip())
         if cmd == "/last":
-            return self.last()
-        if cmd == "/orders":
-            return self.orders()
-        return HELP
+            return self.detail(arg) if arg in NAMES else self.last()
+        if cmd == "/start":
+            return START, FIRST
+        return self.orders(arg) if cmd == "/orders" else (GUIDE, FIRST[:3] + ([("Панель ↗", self.link)] if self.link else []))
 
-    def stock(self, query: str) -> str:
+    def stock(self, query: str) -> Reply:
         run = db.data_run(self.con, "wb")
-        rows = self.con.execute("""SELECT r.*, c.vendor_code, c.title, c.size FROM rows r LEFT JOIN catalog c ON c.market = 'wb'
-            AND c.barcode = r.barcode WHERE r.run_id = ? AND (r.barcode = ?2 OR lower(c.vendor_code) = lower(?2))
-            ORDER BY c.size, r.warehouse, r.line LIMIT 30""", (run["id"] if run else 0, query)).fetchall()
-        if not rows:
-            return f"«{query}» нет в последней синхронизации. Проверьте артикул или баркод." if run else "Синхронизаций ещё не было."
-        return "\n".join([f"{rows[0]['vendor_code'] or query} {rows[0]['title'] or ''}".strip()] + [
-            f"{r['size'] or r['barcode']}, {r['warehouse']}: в файле {r['amount_text'] or 'пусто'}, " + (
-                f"отправлено {r['sent_amount']}, {CHECK.get(r['check_result'], 'нет данных')}" if r["bucket"] == "sent"
-                else f"не отправлено: {r['reason']}") for r in rows])
+        rows = self.con.execute("""SELECT r.warehouse, c.size, c.vendor_code, c.title, r.bucket, r.check_result, r.sent_amount,
+            sum(CAST(r.amount_text AS INTEGER)) AS file FROM rows r LEFT JOIN catalog c ON c.market = 'wb' AND c.barcode = r.barcode
+            WHERE r.run_id = ? AND (r.barcode = ?2 OR lower(c.vendor_code) = lower(?2)) GROUP BY r.warehouse,
+            coalesce(r.chrt_id, r.barcode), r.bucket ORDER BY r.warehouse, c.size LIMIT 30""", (run["id"] if run else 0, query)).fetchall()
+        if not query or not rows:
+            return (f"Не нашёл <code>{e(query)}</code> в последней синхронизации. {ASK}" if query else ASK), []
+        many, sent = len({r["warehouse"] for r in rows}) > 1, [r["bucket"] == "sent" for r in rows]
+        lines = [([r["warehouse"]] if many else []) + [r["size"] or "—", r["sent_amount"] if s else "—", MARK.get(r["check_result"], "")
+                 if s else f"✗ {LABELS.get(r['bucket'], '').lower()}", f"файл {r['file']}" if s and r["file"] != r["sent_amount"] else ""]
+                 for r, s in zip(rows, sent, strict=True)]
+        return (f"<b>{e(rows[0]['vendor_code'] or query)}</b> {e(rows[0]['title'] or '')}" + ("" if many else f" · {e(rows[0]['warehouse'])}")
+                + "\n" + table(lines) + ("<i>файл: столько было в файле, остальное ушло на заказы</i>" if any(x[-1] for x in lines) else "")), []
 
-    def last(self) -> str:
-        out = []
-        for m in self.sync.settings.markets:
-            run = db.last_run(self.con, m)
-            if not run:
-                return "Синхронизаций ещё не было."
-            state = {"ok": "сверено", "error": "с ошибкой", "red": "баланс не сошёлся", "running": "идёт"}[run["status"]]
-            text = f"{NAMES[m]}: синхронизация {run['started_at'][11:16]} UTC, {state}."
-            if run["total_rows"] is not None and run["sent"] is not None:
-                text += (f" Строк в файле {n(run['total_rows'])}: отправлено {n(run['sent'])}, закрытый склад "
-                         f"{n(run['closed_warehouse'])}, не отправлено {n(run['total_rows'] - run['sent'] - run['closed_warehouse'])}.")
-                text += f" Не подтверждено API: {run['mismatches']}." if run["mismatches"] else ""
-            text += f" {run['error']}." if run["error"] else ""
-            out.append(text + " API: " + ", ".join(f"{s['status'] or 'нет ответа'} ×{s['n']}" for s in db.status_counts(self.con, run["id"])))
-        return "\n\n".join(out) + (f"\n\nПанель: {self.link}" if self.link else "")
+    def runs(self) -> dict:
+        return {m: run for m in self.sync.settings.markets if (run := db.last_run(self.con, m))}
 
-    def orders(self) -> str:
+    def last(self) -> Reply:
+        if not (runs := self.runs()):
+            return "Синхронизаций ещё не было", []
+        first, bad = next(iter(runs.values())), any(r["status"] in ("red", "error") for r in runs.values())
+        icon = "❌" if bad else "⏳" if first["status"] == "running" else "⚠️" if any(r["mismatches"] for r in runs.values()) else "✅"
+        rows = [("", "ушло", "нет", "⚠")] + [(NAMES[m], n(r["sent"] or 0), n((r["total_rows"] or 0) - (r["sent"] or 0)
+                                                - (r["closed_warehouse"] or 0)), r["mismatches"] or 0) for m, r in runs.items()]
+        return (f"{icon} <b>Синхронизация {first['started_at'][11:16]} UTC</b>\n{table(rows)}<i>нет: не отправлено, ⚠: не сошлось с API</i>",
+                [(f"{NAMES[m]} подробно", f"/last {m}") for m in runs] + ([("Панель ↗", self.link)] if self.link else []))
+
+    def detail(self, m: str) -> Reply:
+        if not (run := self.runs().get(m)) or run["total_rows"] is None:
+            return f"{NAMES[m]}: {e(run['error'] or 'строки не разобраны') if run else 'синхронизаций ещё не было'}", []
+        why = self.con.execute(f"SELECT bucket, count(*) FROM rows WHERE run_id = ? AND bucket IN ({','.join('?' * len(PROBLEMS))}) "
+                               "GROUP BY bucket ORDER BY 2 DESC", (run["id"], *PROBLEMS)).fetchall()
+        rows = [("Строк в файле", n(run["total_rows"])), ("Отправлено", n(run["sent"])), ("  не сошлось с API", run["mismatches"]),
+                ("Закрытый склад", n(run["closed_warehouse"])), ("Не отправлено", n(sum(c for _, c in why)))]
+        api = " ".join(f"{s['status'] or '—'}×{s['n']}" for s in db.status_counts(self.con, run["id"]))
+        return (f"<b>{NAMES[m]}</b> · {run['started_at'][11:16]} UTC\n" + table(rows + [(f"  {LABELS[b].lower()}", c) for b, c in why])
+                + f"API {api}" + (f"\n{e(run['error'])}" if run["error"] else ""),
+                [("Строки в панели ↗", f"{self.link}/?{'m=ozon&' if m == 'ozon' else ''}view=problems")] if self.link and why else [])
+
+    def orders(self, state: str = "") -> Reply:
+        if state in STATE:
+            got = orders.listing(self.con, "wb", state)
+            return (f"<b>Задания WB · {STATE[state]}: {len(got)}</b>\n" + table([(o["id"], o["vendor_code"] or o["barcode"], o["warehouse"])
+                                                                         for o in got[:15]]) + ("…" if len(got) > 15 else "") if got else "Таких заданий нет"), []
         c = orders.counts(self.con)
-        return (f"Заданий WB: {c.get('all_wb', 0)}. Готово {c.get('ready', 0)}, ждут код {c.get('waiting', 0)}, "
-                f"код найден {c.get('found', 0)}, код отклонён {c.get('rejected', 0)}, без маркировки {c.get('plain', 0)}."
-                + (f"\nЗаказов Ozon: {c['all_ozon']}." if c.get("all_ozon") else ""))
+        return (f"<b>Задания WB: {c.get('all_wb', 0)}</b>\n" + table([(v, c[k]) for k, v in STATE.items() if c.get(k)] or [("нет", "")])
+                + f"Ozon: {c.get('all_ozon', 0)}", [(f"{STATE[s].capitalize()} {c[s]}", f"/orders {s}") for s in ("waiting", "rejected") if c.get(s)])
 
     def alerts(self) -> list[str]:
         """What the allowed chats hear after a sync: a failed run, an unexpected API answer, stock under its threshold."""
         out = []
-        for m in self.sync.settings.markets:
-            run = db.last_run(self.con, m)
-            if run and run["status"] in ("red", "error"):
-                out.append(f"{NAMES[m]}: синхронизация {run['started_at'][11:16]} UTC не прошла. {run['error'] or ''}".strip())
-            odd = [s for s in db.status_counts(self.con, run["id"]) if status_kind(s["status"]) == "unexpected"] if run else []
-            if odd:
-                out.append(f"{NAMES[m]}: неожиданные ответы API: " + ", ".join(f"{s['status'] or 'нет ответа'} ×{s['n']}" for s in odd))
-        run = db.data_run(self.con, "wb")
-        if run:
+        for m, run in self.runs().items():
+            if run["status"] in ("red", "error"):
+                out.append(f"❌ {NAMES[m]} {run['started_at'][11:16]} UTC: синхронизация не прошла. {e(run['error'] or '')}".strip())
+            if odd := [s for s in db.status_counts(self.con, run["id"]) if status_kind(s["status"]) == "unexpected"]:
+                out.append(f"⚠️ {NAMES[m]}: неожиданные ответы API " + " ".join(f"{s['status'] or '—'}×{s['n']}" for s in odd))
+        if run := db.data_run(self.con, "wb"):
             for key, low, have in self.con.execute("""SELECT t.key, t.min, coalesce(sum(s.sent), 0) FROM thresholds t
                     LEFT JOIN (SELECT DISTINCT r.warehouse, r.chrt_id, r.sent_amount AS sent, r.barcode, c.vendor_code FROM rows r
                     LEFT JOIN catalog c ON c.market = 'wb' AND c.barcode = r.barcode WHERE r.run_id = ? AND r.bucket = 'sent') s
                     ON s.barcode = t.key OR s.vendor_code = t.key GROUP BY t.key HAVING coalesce(sum(s.sent), 0) < t.min""", (run["id"],)):
-                out.append(f"Остаток ниже порога: {key}, {have} шт. при пороге {low}.")
+                out.append(f"📉 Ниже порога: <code>{e(key)}</code> · {have} шт. при пороге {low}")
         return out
 
     # --- Telegram ---
@@ -106,22 +137,33 @@ class Bot:
         except ApiError:  # the failed call is in api_log
             return {}
 
-    async def handle(self, update: dict) -> None:
-        msg = update.get("message") or {}
-        chat, text = msg.get("chat", {}).get("id"), msg.get("text") or ""
-        if text and chat is not None:
-            await self.call("sendMessage", {"chat_id": chat, "text": await self.reply(chat, text)})
+    async def send(self, chat: int, text: str, buttons: list[tuple[str, str]] = (), photo: str = "") -> None:
+        """A message, or a picture with the text as its caption. Buttons go two to a row."""
+        keys = [{"text": t, "url": c} if c.startswith("http") else {"text": t, "callback_data": c} for t, c in buttons]
+        body = {"chat_id": chat, "parse_mode": "HTML", **({"reply_markup": {"inline_keyboard": [keys[i:i + 2] for i in range(0, len(keys), 2)]}}
+                                                         if keys else {})}
+        await self.call(*(("sendPhoto", body | {"photo": photo, "caption": text}) if photo else
+                          ("sendMessage", body | {"text": text, "link_preview_options": {"is_disabled": True}})))
 
-    async def reply(self, chat: int, text: str) -> str:
+    async def handle(self, update: dict) -> None:
+        if tap := update.get("callback_query"):  # a button: answer the tap, then run its command
+            await self.call("answerCallbackQuery", {"callback_query_id": tap["id"]})
+        msg = (tap or {}).get("message") or update.get("message") or {}
+        chat, text = msg.get("chat", {}).get("id"), (tap or {}).get("data") or msg.get("text") or ""
+        if text and chat is not None:  # /start greets newcomers with the picture from the dashboard's static files
+            intro = f"{self.link}/static/bot-intro.png" if self.link and text.split()[0].split("@")[0] == "/start" else ""
+            await self.send(chat, *await self.reply(chat, text), photo=intro)
+
+    async def reply(self, chat: int, text: str) -> Reply:
         cmd, _, question = text.strip().partition(" ")
         if cmd.split("@")[0].lower() == "/ask":
-            return await agent.from_chat(self.con, self.ai, chat in self.chats, question)
+            return e(await agent.from_chat(self.con, self.ai, chat in self.chats, question)), []
         return self.answer(text)
 
     async def after_sync(self) -> None:
         for text in self.alerts():
             for chat in self.chats:
-                await self.call("sendMessage", {"chat_id": chat, "text": text})
+                await self.send(chat, text)
 
     async def poll(self) -> None:
         offset = 0
