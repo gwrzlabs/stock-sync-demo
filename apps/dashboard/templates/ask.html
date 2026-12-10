@@ -7,7 +7,7 @@
     {%- if question %}<a href="/ask" hx-get="/ask" hx-target="#brief" hx-disabled-elt="#brief button, #brief input">к сводке</a>
     {%- else %}<small>по журналу API, строкам и заданиям, обновляется после каждой синхронизации</small>{% endif %}</div>
   {%- if not on %}
-  <p class="answer">Ассистент выключен: для него нужен ключ <code>ANTHROPIC_API_KEY</code>. Те же инструменты доступны через MCP-сервер, см. README.</p>
+  <p class="answer">Ассистент выключен: для него нужен ключ <code>ANTHROPIC_API_KEY</code>, <code>GEMINI_API_KEY</code> или <code>GROQ_API_KEY</code>. Те же инструменты доступны через MCP-сервер, см. README.</p>
   {%- else %}
   <p class="answer">{{ said.text }}</p>
   <p class="thinking"><i></i><i></i><i></i> Модель читает данные, обычно 5–15 секунд…</p>

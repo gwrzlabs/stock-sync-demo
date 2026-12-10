@@ -1,7 +1,7 @@
 """The assistant benchmark: 12 questions about a fixed mock sync (seed 42), each with an answer worked out from the
 database, asked to Haiku 5.5 and Opus 5.5. An answer counts as right when it holds every expected value and none of
-the forbidden ones. Costs real money (about $1 for both models), so it asks first.
-Usage, from the project root: ANTHROPIC_API_KEY=... .venv/bin/python dev/tools/bench.py [--yes] [models...]"""
+the forbidden ones. Claude costs real money (about $1 for both models), so it asks first; gemini and groq are free tiers.
+Usage, from the project root, with the keys in .env: .venv/bin/python dev/tools/bench.py [--yes] [claude models, gemini, groq...]"""
 
 import asyncio
 import json
@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 
 sys.path.insert(0, ".")
-from apps.assistant import agent
+from apps.assistant import agent, compat
 from apps.dashboard.sync import Settings, Sync
 from dev.mock import ozon, server
 from dev.mock.data import INJECTED, make_cards, write_codes_file, write_stocks_file
@@ -61,10 +61,11 @@ def right(text: str, need: list[str], never: list[str]) -> bool:
 
 
 async def main(models: list[str], yes: bool) -> None:
-    api = agent.client()
-    if not api:
-        sys.exit("Нужен ANTHROPIC_API_KEY.")
-    if not yes and input(f"12 вопросов × {len(models)} моделей, около $1 на Opus. Запустить? [y/N] ").lower() != "y":
+    apis = {m: agent.client(m if m in compat.PROVIDERS else "claude") for m in models}
+    if missing := [m for m, api in apis.items() if not api]:
+        sys.exit(f"Нет ключа для: {', '.join(missing)}.")
+    paid = any(m not in compat.PROVIDERS for m in models)
+    if paid and not yes and input(f"12 вопросов × {len(models)} моделей, около $1 на Opus. Запустить? [y/N] ").lower() != "y":
         return
     folder = Path(tempfile.mkdtemp())
     write_stocks_file(folder / "stocks.csv", 42)
@@ -80,7 +81,7 @@ async def main(models: list[str], yes: bool) -> None:
     asked, out = questions(sync.con), []
     for model in models:
         for n, (q, need, never) in enumerate(asked, 1):
-            a = await agent.ask(sync.con, api, q, model)
+            a = await agent.ask(sync.con, apis[model], q, "" if model in compat.PROVIDERS else model)
             out.append({"model": model, "n": n, "question": q, "need": need, "right": right(a.text, need, never), "answer": a.text,
                         "steps": a.steps, "tokens_in": a.tokens_in, "tokens_out": a.tokens_out, "cost": a.cost, "seconds": a.seconds})
             print(f"{model} {n:2} {'верно' if out[-1]['right'] else 'НЕВЕРНО'} ${a.cost:.4f} {a.seconds} с: {a.text[:120]}")

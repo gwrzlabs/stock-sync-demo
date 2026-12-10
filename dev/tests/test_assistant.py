@@ -171,3 +171,32 @@ def test_the_benchmark_questions_have_answers_in_the_data(synced):
     asked = bench.questions(synced.con)
     assert len(asked) == 12 and all(need and all(need) for _, need, _ in asked)
     assert bench.right("Отправлено 1 211 строк, прогон 1.", ["1211"], []) and not bench.right("все остатки равны нулю, 5", ["5"], ["равны нулю"])
+
+
+async def test_a_free_openai_compatible_model_runs_the_same_loop(synced, monkeypatch):
+    from apps.assistant import compat
+
+    seen = []
+
+    def chat(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append(body)
+        if len(seen) == 1:  # first step: one tool call
+            msg = {"role": "assistant", "content": None, "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "run_summary", "arguments": '{"market": "wb"}'}}]}
+            return httpx.Response(200, json={"choices": [{"message": msg, "finish_reason": "tool_calls"}],
+                                             "usage": {"prompt_tokens": 900, "completion_tokens": 20}})
+        return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": "Прогон 1: всё сверено."},
+                                                      "finish_reason": "stop"}], "usage": {"prompt_tokens": 1200, "completion_tokens": 30}})
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    api = compat.Client("gemini", httpx.AsyncClient(transport=httpx.MockTransport(chat)))
+    assert agent.client().market == "gemini"  # the first key set picks the provider
+    out = await agent.ask(synced.con, api, "Что с прогоном?")
+    assert out.text == "Прогон 1: всё сверено." and out.tools == "run_summary" and out.cost == 0 and out.model == api.model
+    assert seen[0]["messages"][0]["role"] == "system" and seen[0]["tools"][0]["type"] == "function"
+    tool_turn = seen[1]["messages"][-1]
+    assert tool_turn["role"] == "tool" and tool_turn["tool_call_id"] == "c1" and json.loads(tool_turn["content"])["market"] == "wb"
+    logged = synced.con.execute("SELECT * FROM api_log WHERE market = 'gemini'").fetchall()
+    assert [r["path"] for r in logged] == ["/chat/completions"] * 2 and all(r["status"] == 200 for r in logged)

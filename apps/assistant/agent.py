@@ -1,5 +1,5 @@
-"""Questions about runs, answered by Claude through the read-only tools: the Messages API, our own loop of at most six
-steps, every call in api_log with its tokens and cost. A preset question is answered once per sync and then served
+"""Questions about runs, answered through the read-only tools by Claude, or by a free Gemini or Groq model (compat.py):
+our own loop of at most six steps, every call in api_log with its tokens and cost. A preset question is answered once per sync and then served
 from the saved answer. When the last hour's answers cost more than BUDGET, the assistant pauses and says for how long."""
 
 import calendar
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 import anthropic
 
-from apps.assistant import tools
+from apps.assistant import compat, tools
 from apps.dashboard import db
 from core.markets.http import ApiCall
 
@@ -47,9 +47,17 @@ class Answer:
     seconds: float = 0.0
 
 
-def client() -> anthropic.AsyncAnthropic | None:
-    """None without a key. No SDK retries: a failed call ends the answer, and each call lands in api_log once."""
-    return anthropic.AsyncAnthropic(max_retries=0, timeout=60) if os.environ.get("ANTHROPIC_API_KEY") else None
+ERRORS = (anthropic.APIError, compat.Error)
+
+
+def client(which: str = "") -> anthropic.AsyncAnthropic | compat.Client | None:
+    """ASSISTANT_PROVIDER, else the first of claude, gemini and groq whose key is set; None without a key. No retries:
+    a failed call ends the answer, and each call lands in api_log once."""
+    keys = {"claude": "ANTHROPIC_API_KEY"} | {p: v[0] for p, v in compat.PROVIDERS.items()}
+    which = which or os.environ.get("ASSISTANT_PROVIDER") or next((p for p, k in keys.items() if os.environ.get(k)), "")
+    if not os.environ.get(keys.get(which, "-")):
+        return None
+    return anthropic.AsyncAnthropic(max_retries=0, timeout=60) if which == "claude" else compat.Client(which)
 
 
 def pause(con: sqlite3.Connection) -> int:
@@ -58,7 +66,8 @@ def pause(con: sqlite3.Connection) -> int:
     con.execute(TABLE)
     now = time.time()
     spent = [(calendar.timegm(time.strptime(r["at"], "%Y-%m-%dT%H:%M:%SZ")), r["cost"]) for r in con.execute(
-        "SELECT at, cost FROM asks WHERE paid = 1 AND at >= ? ORDER BY at", (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600)),))]
+        "SELECT at, max(cost, ?) AS cost FROM asks WHERE paid = 1 AND at >= ? ORDER BY at",  # a free answer still counts 1/12:
+        (BUDGET / 12, time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 3600))))]  # spam must not use up a free daily quota
     total = sum(cost for _, cost in spent)
     for at, cost in spent if total >= BUDGET else []:  # answers leave the hour oldest first
         total -= cost
@@ -71,7 +80,7 @@ async def answer(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, 
     """The entry point for the dashboard and the bot: saved preset answers, the spending pause, the answer."""
     question = question.strip()[:500]
     if not api:
-        return Answer("Ассистент выключен: не задан ANTHROPIC_API_KEY.")
+        return Answer("Ассистент выключен: не задан ключ ANTHROPIC_API_KEY, GEMINI_API_KEY или GROQ_API_KEY.")
     con.execute(TABLE)
     runs = ",".join(str(r["id"]) for m in ("wb", "ozon") if (r := db.last_run(con, m)))
     if question in (BRIEF, *PRESETS) and (saved := con.execute("SELECT * FROM asks WHERE question = ? AND runs = ? AND paid = 1 "
@@ -95,16 +104,17 @@ async def from_chat(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | Non
     return (await answer(con, api, question, "telegram")).text
 
 
-async def ask(con: sqlite3.Connection, api: anthropic.AsyncAnthropic, question: str, model: str = MODEL) -> Answer:
+async def ask(con: sqlite3.Connection, api, question: str, model: str = "") -> Answer:
     """One question, unrationed (the benchmark calls this directly)."""
+    model = model or getattr(api, "model", MODEL)
     out, started = Answer("", model), time.perf_counter()
     messages = [{"role": "user", "content": f"Сейчас {db.now()} UTC.\n\nВопрос: {question}"}]
     while out.steps < STEPS:
         out.steps += 1
         try:
             response = await step(con, api, model, messages, out)
-        except anthropic.APIError as exc:
-            out.text = f"API Anthropic не ответил ({getattr(exc, 'status_code', None) or 'нет ответа'}), попробуйте позже."
+        except ERRORS as exc:
+            out.text = f"Модель не ответила ({getattr(exc, 'status_code', None) or 'нет ответа'}), попробуйте позже."
             break
         messages.append({"role": "assistant", "content": response.content})
         uses = [b for b in response.content if b.type == "tool_use"]
@@ -127,22 +137,23 @@ async def ask(con: sqlite3.Connection, api: anthropic.AsyncAnthropic, question: 
     return out
 
 
-async def step(con: sqlite3.Connection, api: anthropic.AsyncAnthropic, model: str, messages: list, out: Answer):
-    """One Messages API call, logged as market anthropic. Refusal fallbacks where the model has them (not Haiku)."""
-    extra = {} if "haiku" in model else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
+async def step(con: sqlite3.Connection, api, model: str, messages: list, out: Answer):
+    """One model call, logged under the provider's name. Refusal fallbacks where Claude has them (not Haiku)."""
+    market, path = getattr(api, "market", "anthropic"), getattr(api, "path", "/v1/messages")
+    extra = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"} if market == "anthropic" and "haiku" not in model else {}
     started = time.perf_counter()
     try:
         response = await api.beta.messages.create(model=model, max_tokens=MAX_TOKENS, system=SYSTEM, tools=tools.schemas(),
                                                   messages=messages, output_config={"effort": "low"}, **extra)
-    except anthropic.APIError as exc:
+    except ERRORS as exc:
         status = getattr(exc, "status_code", None)
-        db.log_call(con, "anthropic", None, ApiCall("POST", "/v1/messages", status, round((time.perf_counter() - started) * 1000),
+        db.log_call(con, market, None, ApiCall("POST", path, status, round((time.perf_counter() - started) * 1000),
                                                     str(getattr(exc, "body", None) or exc)[:2000]))
         raise
     used_in, used_out = response.usage.input_tokens, response.usage.output_tokens
     price_in, price_out = PRICES.get(model, (0, 0))
     cost = (used_in * price_in + used_out * price_out) / 1e6
     out.tokens_in, out.tokens_out, out.cost = out.tokens_in + used_in, out.tokens_out + used_out, out.cost + cost
-    db.log_call(con, "anthropic", None, ApiCall("POST", "/v1/messages", 200, round((time.perf_counter() - started) * 1000), None,
+    db.log_call(con, market, None, ApiCall("POST", path, 200, round((time.perf_counter() - started) * 1000), None,
                                                 f"{model}: {used_in} токенов на входе, {used_out} на выходе, ${cost:.4f}"))
     return response
