@@ -135,8 +135,8 @@ def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> l
                     problems.append(f"{name_of}/{name}/{size}: horizontal overflow {overflow}px")
                 page.screenshot(path=shot / f"{name_of}-{name}-{size}.png")
             if demo:
-                for name, button in (("badge", ".top .demo"), ("sync-menu", ".actions [data-toggle] >> nth=0"),
-                                     ("more-menu", ".actions [data-toggle] >> nth=1")):
+                for name, button in (("badge", ".top .demo"), ("sync-menu", ".actions .split [data-toggle]"),
+                                     ("export-menu", ".tools [aria-label='Выгрузка']")):
                     page.goto(base + "/")
                     page.wait_for_load_state("networkidle")
                     page.locator(button).click()
@@ -191,8 +191,8 @@ def extras(page, base: str, shot: Path, size: str, theme: str) -> list[str]:
     page.locator("#table tr[data-side] .st-temporary").first.click()
     page.wait_for_selector("#side .pc .body")
     snap("call")
-    for name, button in (("attention", ".status [data-toggle]"), ("sync-menu", ".actions [data-toggle] >> nth=0"),
-                         ("more-menu", ".actions [data-toggle] >> nth=1"), ("settings", ".tools .sp + .menu [data-toggle]")):
+    for name, button in (("attention", ".status [data-toggle]"), ("sync-menu", ".actions .split [data-toggle]"),
+                         ("export-menu", ".tools [aria-label='Выгрузка']"), ("settings", ".tools [aria-label='Настройки']")):
         page.goto(base + "/")
         page.wait_for_load_state("networkidle")
         page.locator(button).click()

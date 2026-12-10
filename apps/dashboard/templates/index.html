@@ -62,40 +62,36 @@
       {%- endif %}
       {%- else %}<span class="ok">всё сверено</span>{% endif %}
     {%- endif %}
+    {%- if not ord %}<span class="auto">· {{ 'авто каждые %d мин'|format(every) if looping else 'авто выкл.' }}</span>{% endif %}
   </div>
   <div class="actions">
+    {#- Each screen's main action is a split button: the action, and behind the arrow what configures or refreshes it. -#}
     {%- if ord %}
-    <span class="menu" data-menu><button class="btn" type="button" data-toggle aria-haspopup="true">Ещё{{ icon('chev', 'i chev') }}</button>
-      <div class="pop"><form method="post" action="/orders/refresh"><button class="item">{{ icon('sync') }}<span><span>Обновить заказы и статусы</span><span class="dim small">новые задания, коды из файла, проверка прикреплённых кодов</span></span></button></form></div></span>
-    <form method="post" action="/orders/assemble"><button class="btn primary" title="Создаёт поставку, если активной нет, добавляет задания с найденным кодом и без маркировки, прикрепляет коды и проверяет их">{{ icon('box') }}<span>Собрать поставку{% set todo = (oc.found or 0) %}{% if todo %} · {{ todo }}{% endif %}</span></button></form>
+    <div class="split">
+      <form method="post" action="/orders/assemble"><button class="btn primary" title="Создаёт поставку, если активной нет, добавляет задания с найденным кодом и без маркировки, прикрепляет коды и проверяет их">{{ icon('box') }}<span>Собрать поставку{% set todo = (oc.found or 0) %}{% if todo %} · {{ todo }}{% endif %}</span></button></form>
+      <span class="menu" data-menu><button class="btn primary caret" type="button" data-toggle aria-haspopup="true" aria-label="Ещё о заказах" title="Ещё о заказах">{{ icon('chev', 'i chev') }}</button>
+        <div class="pop"><form method="post" action="/orders/refresh"><button class="item">{{ icon('sync') }}<span><span>Обновить заказы и статусы</span><span class="dim small">новые задания, коды из файла, проверка прикреплённых кодов</span></span></button></form></div></span>
+    </div>
     {%- else %}
-    <span class="menu" data-menu><button class="btn" type="button" data-toggle aria-haspopup="true" title="Настройки синхронизации">{{ icon('clock') }}<span>{{ 'Авто · %d мин'|format(every) if looping else 'Авто выкл.' }}</span>{{ icon('chev', 'i chev') }}</button>
-      <div class="pop wide"><b>Синхронизация</b>
-        <div class="row">Файл остатков <span class="mono">data/{{ file }}</span></div>
-        {% if file_at %}<p class="dim small">Изменён {{ when(file_at, 'datetime') }}</p>{% endif %}
-        <hr>
-        <form method="post" action="/loop">
-          <label><input type="checkbox" name="on" value="1"{{ ' disabled' if demo }} {{ 'checked' if looping }} onchange="this.form.requestSubmit()"> Автосинхронизация</label>
-          <div class="row">Каждые <select name="every"{{ ' disabled' if demo }} onchange="this.form.on.checked = true; this.form.requestSubmit()">
-            {%- for m in intervals %}<option value="{{ m }}" {{ 'selected' if m == every }}>{{ m }} мин</option>{% endfor %}</select></div>
-        </form>
-        <p class="dim small">{% if demo %}В демо автосинхронизация выключена, остатки отправляются по кнопке.{% elif not looping %}Остатки отправляются только по кнопке.{% elif next_in is none %}Синхронизация идёт сейчас.{% else %}Следующая через <span data-countdown="{{ next_in }}"></span>.{% endif %}</p>
-      </div></span>
-    <span class="menu" data-menu><button class="btn" type="button" data-toggle aria-haspopup="true">Ещё{{ icon('chev', 'i chev') }}</button>
-      <div class="pop">
-        {%- if demo %}<div class="item off">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в демо выключено, в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></div>
-        {%- else %}<form method="post" action="/catalog"><button class="item">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></button></form>{% endif %}
-        {%- if sheet.url %}<a class="item" href="{{ sheet.url }}" target="_blank" rel="noopener">{{ icon('book') }}<span><span>Открыть Google Таблицу</span><span class="dim small">листы «Остатки», «Проблемы» и «Пороги», только просмотр</span></span></a>{% endif %}
-        {%- if bot_url %}<a class="item" href="{{ bot_url }}" target="_blank" rel="noopener">{{ icon('box') }}<span><span>Открыть бота в Telegram</span><span class="dim small">/stock, /last, /orders</span></span></a>{% endif %}
-        {%- if rows is defined %}<hr>
-        {% set csv = url(limit='', view=view)|replace('/?', '/rows.csv?', 1) %}
-        <a class="item" href="{{ csv }}" download>{{ icon('down') }}<span><span>Скачать CSV</span><span class="dim small">{{ plural(total or 0, 'строка', 'строки', 'строк') }} этого вида</span></span></a>
-        <button class="item" type="button" data-copy="{{ csv }}{{ '&' if '?' in csv and not csv.endswith('?') else '' }}format=file">{{ icon('copy') }}<span><span>Скопировать в формате файла</span><span class="dim small">баркод;склад;остаток, с заголовком</span></span></button>
-        <p class="dim small inset">Берутся строки текущего вида, с поиском и фильтрами.</p>
-        {%- endif %}
-      </div></span>
-    <form method="post" action="/run"><button class="btn primary" {{ 'disabled' if running }}>
-      {%- if running %}<span class="running-dot"></span><span>Идёт синхронизация…</span>{% else %}{{ icon('sync') }}<span>Синхронизировать остатки</span>{% endif %}</button></form>
+    <div class="split">
+      <form method="post" action="/run"><button class="btn primary" {{ 'disabled' if running }}>
+        {%- if running %}<span class="running-dot"></span><span>Идёт синхронизация…</span>{% else %}{{ icon('sync') }}<span>Синхронизировать остатки</span>{% endif %}</button></form>
+      <span class="menu" data-menu><button class="btn primary caret" type="button" data-toggle aria-haspopup="true" aria-label="Настройки синхронизации" title="Настройки синхронизации">{{ icon('chev', 'i chev') }}</button>
+        <div class="pop wide"><b>Синхронизация</b>
+          <div class="row">Файл остатков <span class="mono">data/{{ file }}</span></div>
+          {% if file_at %}<p class="dim small">Изменён {{ when(file_at, 'datetime') }}</p>{% endif %}
+          <hr>
+          <form method="post" action="/loop">
+            <label><input type="checkbox" name="on" value="1"{{ ' disabled' if demo }} {{ 'checked' if looping }} onchange="this.form.requestSubmit()"> Автосинхронизация</label>
+            <div class="row">Каждые <select name="every"{{ ' disabled' if demo }} onchange="this.form.on.checked = true; this.form.requestSubmit()">
+              {%- for m in intervals %}<option value="{{ m }}" {{ 'selected' if m == every }}>{{ m }} мин</option>{% endfor %}</select></div>
+          </form>
+          <p class="dim small">{% if demo %}В демо автосинхронизация выключена, остатки отправляются по кнопке.{% elif not looping %}Остатки отправляются только по кнопке.{% elif next_in is none %}Синхронизация идёт сейчас.{% else %}Следующая через <span data-countdown="{{ next_in }}"></span>.{% endif %}</p>
+          <hr>
+          {%- if demo %}<div class="item off">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в демо выключено, в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></div>
+          {%- else %}<form method="post" action="/catalog"><button class="item">{{ icon('book') }}<span><span>Обновить каталог</span><span class="dim small">в каталоге {{ plural(catalog_size, 'баркод', 'баркода', 'баркодов') }}</span></span></button></form>{% endif %}
+        </div></span>
+    </div>
     {%- endif %}
   </div>
 </header>
@@ -152,19 +148,31 @@
         <div class="row">Не больше <input name="max" inputmode="numeric" placeholder="например, 5" value="{{ f.max if f.max is not none else '' }}" class="short"></div>
         <p class="dim small">Строки с пустым или неверным остатком при этом фильтре скрыты.</p></div></span>
   </form>
-  <span class="menu left" data-menu><button class="btn" type="button" data-toggle aria-haspopup="true">Столбцы</button>
-    <div class="pop"><b>Показать столбцы</b>
-      {%- for key, title, cls, col in columns if col %}<label><input type="checkbox" data-col="{{ col }}"> {{ title }}</label>{% endfor %}</div></span>
   {%- set total = total or 0 %}
   {%- set in_view = tabs.all if view == 'all' else tabs.problems if view == 'problems' else tabs.mismatch if view == 'mismatch' else tabs.warehouses[view].shown if view in tabs.warehouses else total %}
   <span id="shown">{% if total < in_view %}найдено {{ total|n }} из {{ in_view|n }}{% if total > rows|length %}, показано {{ (rows|length)|n }}{% endif %}{% else %}показано {{ (rows|length)|n }}{% if total > rows|length %} из {{ total|n }}{% endif %}{% endif %}</span>
   {%- endif %}
   <span class="sp"></span>
-  <span class="menu" data-menu><button class="btn" type="button" data-toggle aria-haspopup="true">{{ icon('gear') }}Настройки</button>
-    <div class="pop wide"><b>Настройки</b>
+  {#- Export and settings are icon buttons: their tooltips and labels name them, the menus say the rest. -#}
+  {%- if rows is defined %}
+  {%- set csv = url(limit='', view=view)|replace('/?', '/rows.csv?', 1) %}
+  <span class="menu" data-menu><button class="btn icon" type="button" data-toggle aria-haspopup="true" aria-label="Выгрузка" title="Выгрузка">{{ icon('down') }}</button>
+    <div class="pop wide"><b>Выгрузка</b>
+      <a class="item" href="{{ csv }}" download>{{ icon('down') }}<span><span>Скачать CSV</span><span class="dim small">{{ plural(total or 0, 'строка', 'строки', 'строк') }} этого вида</span></span></a>
+      <button class="item" type="button" data-copy="{{ csv }}{{ '&' if '?' in csv and not csv.endswith('?') else '' }}format=file">{{ icon('copy') }}<span><span>Скопировать в формате файла</span><span class="dim small">баркод;склад;остаток, с заголовком</span></span></button>
+      <p class="dim small inset">Берутся строки текущего вида, с поиском и фильтрами.</p>
+    </div></span>
+  {%- endif %}
+  <span class="menu" data-menu><button class="btn icon" type="button" data-toggle aria-haspopup="true" aria-label="Настройки" title="Настройки">{{ icon('gear') }}</button>
+    <div class="pop wide"><h4>Вид</h4>
       <div class="row">Тема <select id="set-theme"><option value="system">Как в системе</option><option value="light">Светлая</option><option value="dark">Тёмная</option></select></div>
       <div class="row">Часовой пояс <select id="set-tz"><option value="Europe/Moscow">Москва (МСК)</option><option value="Asia/Yekaterinburg">Екатеринбург</option><option value="Asia/Vladivostok">Владивосток</option><option value="UTC">UTC</option><option value="local">Как на компьютере</option></select></div>
       <div class="row">Обновление страницы <select id="set-refresh"><option value="0">Выключено</option><option value="5">Каждые 5 с</option><option value="15">Каждые 15 с</option><option value="60">Каждую минуту</option></select></div>
+      {%- if not ord and rows is defined %}<h4>Столбцы</h4>
+      {%- for key, title, cls, col in columns if col %}<label><input type="checkbox" data-col="{{ col }}"> {{ title }}</label>{% endfor %}{% endif %}
+      {%- if sheet.url or bot_url %}<h4>Связанное</h4>
+      {%- if sheet.url %}<a class="item" href="{{ sheet.url }}" target="_blank" rel="noopener">{{ icon('book') }}<span><span>Открыть Google Таблицу</span><span class="dim small">листы «Остатки», «Проблемы» и «Пороги», только просмотр</span></span></a>{% endif %}
+      {%- if bot_url %}<a class="item" href="{{ bot_url }}" target="_blank" rel="noopener">{{ icon('box') }}<span><span>Открыть бота в Telegram</span><span class="dim small">остатки, итог синхронизации, задания</span></span></a>{% endif %}{% endif %}
     </div></span>
 </div>
 {%- endif %}

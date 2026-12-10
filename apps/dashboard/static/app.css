@@ -67,7 +67,7 @@ select { height: var(--control); border: 1px solid var(--line); border-radius: v
 .status a.error { color: var(--err); font-weight: 600; } .status a.warning { color: var(--warn); font-weight: 600; }
 .status a.info, .status .ok { color: var(--ok); }
 .status a:hover { text-decoration: underline; }
-.status .menu > .pop { left: 0; right: auto; min-width: 520px; white-space: normal; }
+.status .menu > .pop { left: auto; right: 0; min-width: 520px; white-space: normal; }
 .status .more { height: 22px; padding: 0 7px; font-size: var(--t-small); }
 .attn { list-style: none; margin: 0; padding: 0; } .attn li a { display: grid; grid-template-columns: 74px 1fr auto; align-items: baseline; gap: 10px; padding: 7px 6px; border-radius: var(--radius); }
 .attn li a:hover { background: var(--hover); } .attn .count { color: var(--muted); }
@@ -150,6 +150,15 @@ tr.more td { text-align: center; padding: 12px; cursor: default; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); }
 /* Demo access: the badge in the top bar and controls the demo turns off */
 .btn.demo { color: var(--warn); background: var(--warn-bg); border-color: transparent; font-weight: 600; }
+/* the split button: the screen's main action, and an arrow for what configures or refreshes it */
+.split { display: inline-flex; } .split form { margin: 0; }
+.split form .btn { border-radius: var(--radius) 0 0 var(--radius); }
+.btn.caret { min-width: 0; width: 28px; padding: 0; border-radius: 0 var(--radius) var(--radius) 0; border-left-color: rgb(255 255 255 / .35); }
+.btn.caret .chev { color: currentColor; }
+.btn.icon { width: var(--control); padding: 0; justify-content: center; }
+.pop h4 { margin: 12px 0 4px; font-size: var(--t-tiny); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.pop h4:first-child { margin-top: 0; }
+.status .auto { flex: none; color: var(--muted); }
 .top .menu > .pop.from-left { left: 0; right: auto; }
 .pop :disabled, .pop :disabled + * { opacity: .5; cursor: default; }
 .pop .item.off { cursor: default; opacity: .55; } .pop .item.off:hover { background: none; }
