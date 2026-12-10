@@ -220,5 +220,3 @@ td.code { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 .tools .brief-open { display: none; color: var(--ai-text); background: var(--ai-bg); border-color: var(--ai-line); font-weight: 600; }
 .tools .brief-open .spark { width: 14px; height: 14px; color: var(--ai); }
 .brief-closed .tools .brief-open { display: inline-flex; }
-/* the page title stays for screen readers; on screen the tabs already say which screen is open */
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
