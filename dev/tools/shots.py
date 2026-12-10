@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -94,16 +95,16 @@ def free_port() -> int:
         return s.getsockname()[1]
 
 
-def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> list[str]:
-    """demo: the public demo's look (DEMO=1) on the state's data, shot as demo-*.png."""
-    port = free_port()
+@contextmanager
+def serve(folder: Path, demo: bool = False, key: bool = False):
+    """Serves one state's files with uvicorn. Yields the base URL and a list that gets the server's errors on exit.
+    key: a fake ANTHROPIC_API_KEY, so the assistant card renders from saved answers (no API call is made)."""
+    port, errors = free_port(), []
     env = {"DB_PATH": str(folder / "app.sqlite"), "STOCKS_FILE": str(folder / "stocks.csv"), "WB_TOKEN": "demo",
-           "CODES_FILE": str(folder / "codes.txt"), "OZON_API_KEY": "demo",
-           "PATH": "/usr/bin:/bin", **({"DEMO": "1"} if demo else {}),
-           **({"ANTHROPIC_API_KEY": "layout-only"} if state == "full" and not demo else {})}
+           "CODES_FILE": str(folder / "codes.txt"), "OZON_API_KEY": "demo", "PATH": "/usr/bin:/bin",
+           **({"DEMO": "1"} if demo else {}), **({"ANTHROPIC_API_KEY": "layout-only"} if key else {})}
     proc = subprocess.Popen([str(ROOT / ".venv/bin/uvicorn"), "apps.dashboard.main:create_app", "--factory", "--port",
                              str(port)], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    problems = []
     try:
         for _ in range(50):
             try:
@@ -111,13 +112,23 @@ def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> l
                 break
             except httpx.HTTPError:
                 time.sleep(0.1)
+        yield f"http://127.0.0.1:{port}", errors
+    finally:
+        proc.terminate()
+        errors += [line for line in proc.communicate(timeout=5)[1].decode().splitlines() if "Traceback" in line or "ERROR" in line]
+
+
+def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> list[str]:
+    """demo: the public demo's look (DEMO=1) on the state's data, shot as demo-*.png."""
+    problems = []
+    with serve(folder, demo, key=state == "full" and not demo) as (base, errors):
         pages = {"main": "/"} if demo or state != "full" else FULL_PAGES
         name_of = "demo" if demo else state
         for (size, (w, h)), theme in ((s, t) for s in SIZES.items() for t in ("light", "dark")):
             page = browser.new_page(viewport={"width": w, "height": h}, color_scheme=theme)
             shot = out / theme
             for name, path in pages.items():
-                page.goto(f"http://127.0.0.1:{port}{path}")
+                page.goto(base + path)
                 page.wait_for_load_state("networkidle")
                 overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                 if overflow > 0:
@@ -126,20 +137,16 @@ def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> l
             if demo:
                 for name, button in (("badge", ".top .demo"), ("sync-menu", ".actions [data-toggle] >> nth=0"),
                                      ("more-menu", ".actions [data-toggle] >> nth=1")):
-                    page.goto(f"http://127.0.0.1:{port}/")
+                    page.goto(base + "/")
                     page.wait_for_load_state("networkidle")
                     page.locator(button).click()
                     page.wait_for_timeout(250)
                     problems += covered(page, f"demo/{name}/{size}/{theme}")
                     page.screenshot(path=shot / f"demo-{name}-{size}.png")
             elif state == "full":
-                problems += extras(page, f"http://127.0.0.1:{port}", shot, size, theme)
+                problems += extras(page, base, shot, size, theme)
             page.close()
-    finally:
-        proc.terminate()
-        err = proc.communicate(timeout=5)[1].decode()
-        problems += [f"{state}: server: {line}" for line in err.splitlines() if "Traceback" in line or "ERROR" in line]
-    return problems
+    return problems + [f"{state}: server: {line}" for line in errors]
 
 
 COVER = """() => { const pop = document.querySelector('.menu.open > .pop'); if (!pop) return ['no menu opened'];

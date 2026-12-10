@@ -20,7 +20,7 @@ Stock sync and FBS orders for WB and Ozon against mock APIs, with a dashboard, a
 
 **Tests**
 - Run `.venv/bin/pytest` and `.venv/bin/ruff check` after every change. A bug gets a failing test before the fix.
-- UI changes: run `dev/tools/shots.py` and look at every state at 1440×900, light and dark. Desktop only.
+- UI changes: run `dev/tools/shots.py` and look at every state at 1440×900, light and dark. Then run `dev/tools/explore.py`, which clicks every menu, row, filter and the assistant card at three window sizes in both themes, and fails on overflow, covered or clipped layers, page errors and 5xx answers. Desktop only.
 
 **Writing**
 - Chat replies, round pages, reports and reviews: `unslop`, then `plain-language`. The README and public pages: `voices` (release voice), then `unslop`.
