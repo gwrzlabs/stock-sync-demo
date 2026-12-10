@@ -127,11 +127,13 @@ def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> l
                 for name, button in (("badge", ".top .demo"), ("sync-menu", ".actions [data-toggle] >> nth=0"),
                                      ("more-menu", ".actions [data-toggle] >> nth=1")):
                     page.goto(f"http://127.0.0.1:{port}/")
+                    page.wait_for_load_state("networkidle")
                     page.locator(button).click()
                     page.wait_for_timeout(250)
+                    problems += covered(page, f"demo/{name}/{size}/{theme}")
                     page.screenshot(path=shot / f"demo-{name}-{size}.png")
             elif state == "full":
-                extras(page, f"http://127.0.0.1:{port}", shot, size)
+                problems += extras(page, f"http://127.0.0.1:{port}", shot, size, theme)
             page.close()
     finally:
         proc.terminate()
@@ -140,8 +142,21 @@ def shoot(state: str, folder: Path, out: Path, browser, demo: bool = False) -> l
     return problems
 
 
-def extras(page, base: str, shot: Path, size: str) -> None:
+COVER = """() => { const pop = document.querySelector('.menu.open > .pop'); if (!pop) return ['no menu opened'];
+  const r = pop.getBoundingClientRect(), bad = new Set();
+  for (let x = r.left + 4; x < r.right - 4; x += 24) for (let y = r.top + 4; y < r.bottom - 4; y += 12) {
+    const e = document.elementFromPoint(x, y); if (e && !pop.contains(e)) bad.add(e.tagName.toLowerCase() + '.' + (e.className.baseVal ?? e.className)); }
+  return [...bad]; }"""
+
+
+def covered(page, where: str) -> list[str]:
+    """An open menu must be on top: anything drawn over any point of it is a layering bug."""
+    return [f"{where}: menu covered by {', '.join(found)}" for found in [page.evaluate(COVER)] if found]
+
+
+def extras(page, base: str, shot: Path, size: str, theme: str) -> list[str]:
     """The full state's interactions: side panels, menus, the design system page."""
+    problems: list[str] = []
     def snap(name: str) -> None:
         page.wait_for_timeout(250)
         page.screenshot(path=shot / f"full-{name}-{size}.png")
@@ -172,8 +187,10 @@ def extras(page, base: str, shot: Path, size: str) -> None:
     for name, button in (("attention", ".status [data-toggle]"), ("sync-menu", ".actions [data-toggle] >> nth=0"),
                          ("more-menu", ".actions [data-toggle] >> nth=1"), ("settings", ".tools .sp + .menu [data-toggle]")):
         page.goto(base + "/")
+        page.wait_for_load_state("networkidle")
         page.locator(button).click()
         snap(name)
+        problems += covered(page, f"full/{name}/{size}/{theme}")
     page.goto(base + "/")
     page.fill("input.search", "кепка")
     page.wait_for_timeout(700)
@@ -182,6 +199,7 @@ def extras(page, base: str, shot: Path, size: str) -> None:
     page.set_content((ROOT / "docs/design/system.html").read_text(encoding="utf-8").replace("../../app/static/", "/static/"))
     page.wait_for_timeout(200)
     page.screenshot(path=shot / f"system-{size}.png", full_page=True)
+    return problems
 
 
 def main() -> None:
@@ -199,7 +217,7 @@ def main() -> None:
             problems += shoot(state, work / state, out, browser)
         problems += shoot("full", work / "full", out, browser, demo=True)
         browser.close()
-    print("\n".join(problems) or "no overflow, no server errors")
+    print("\n".join(problems) or "no overflow, no covered menus, no server errors")
     print(f"shots in {out}")
 
 
