@@ -58,7 +58,9 @@ select { height: var(--control); border: 1px solid var(--line); border-radius: v
 .i.chev { width: 13px; height: 13px; margin-left: -2px; color: var(--muted); }
 
 /* top bar */
-.top { display: flex; align-items: center; gap: var(--s2); padding: 10px var(--s4); border-bottom: 1px solid var(--line); }
+/* The header's and the tools row's menus open over everything below them, set explicitly: the default paint order breaks
+   when a browser or an extension gives page sections their own layers (the tab row then drew over «Ещё»). */
+.top { position: relative; z-index: 20; display: flex; align-items: center; gap: var(--s2); padding: 10px var(--s4); border-bottom: 1px solid var(--line); }
 .top h1 { font-size: var(--t-title); margin: 0 6px 0 0; }
 .status { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
 .status .lead { overflow: hidden; text-overflow: ellipsis; }
@@ -88,7 +90,7 @@ select { height: var(--control); border: 1px solid var(--line); border-radius: v
 .views .i { width: 13px; height: 13px; color: var(--muted); }
 
 /* tools row */
-.tools { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); color: var(--muted); }
+.tools { position: relative; z-index: 10; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4); border-bottom: 1px solid var(--line); color: var(--muted); }
 .tools form { display: flex; align-items: center; gap: var(--s2); margin: 0; }
 .tools select, .tools .btn, .tools input { color: var(--text); }
 .note { padding: 7px var(--s4); border-bottom: 1px solid var(--line); background: var(--warn-bg); color: var(--warn); }

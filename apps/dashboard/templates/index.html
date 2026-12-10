@@ -241,7 +241,7 @@
     </tr>
   {%- else %}<tr><td colspan="12" class="dim">{{ 'Нет строк с такими условиями.' if f.q or f.bucket or f.wh or f.zero or f.max is not none else 'Строк нет.' }}</td></tr>{% endfor %}
   {%- if rows and total > rows|length %}
-    <tr class="more"><td colspan="12"><a class="btn" href="{{ url(limit=f.limit + page_size) }}">Показать ещё {{ [page_size, total - rows|length]|min|n }} из {{ (total - rows|length)|n }}</a></td></tr>
+    <tr class="more"><td colspan="12"><a class="btn" href="{{ url(limit=f.limit + page_size) }}" hx-swap="outerHTML show:none">Показать ещё {{ [page_size, total - rows|length]|min|n }} из {{ (total - rows|length)|n }}</a></td></tr>
   {%- endif %}
   </tbody></table>
 {%- endif %}

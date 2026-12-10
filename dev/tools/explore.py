@@ -5,7 +5,8 @@ At three window sizes and in both themes, on every tab of the full state and on 
 and ticks its checkboxes, opens the first rows' side panels and moves through them with the arrow keys, tries each
 filter, searches, and folds the assistant card and asks it a saved question. It never presses a button that writes
 (sync, supply, settings forms). After every step it checks for horizontal overflow, an open menu or side panel
-that something covers or that runs off the screen, page and console errors, failed requests and 5xx answers.
+that something covers or that runs off the screen, page and console errors, failed requests and 5xx answers. The dark
+theme passes put every page section on its own layer, which is how a covered menu showed up in a real browser.
 The server's own errors are added at the end. Exits 1 when it finds anything.
 """
 
@@ -42,6 +43,7 @@ LAYERS = """() => {  // each open layer: covered by something else, or past the 
 class Explorer:
     def __init__(self, page, label: str):
         self.page, self.label, self.found, self.steps, self.where = page, label, [], 0, ""
+        self.layered = "dark" in label
         page.on("pageerror", lambda e: self.note(f"page error: {e}"))
         page.on("console", lambda m: m.type == "error" and self.note(f"console error: {m.text}"))
         page.on("response", lambda r: r.status >= 500 and self.note(f"{r.status} from {r.url}"))
@@ -63,6 +65,8 @@ class Explorer:
         page = self.page
         page.goto(base + path)
         page.wait_for_load_state("networkidle")
+        if self.layered:  # every section on its own layer, as some browsers and extensions do: menus must still win
+            page.add_style_tag(content="body > *, .main > * { will-change: transform; }")
         self.check(name)
         for i, toggle in enumerate(self.visible("[data-toggle]")):
             toggle.click()
@@ -89,6 +93,16 @@ class Explorer:
                 self.check(f"{name}, filter {i + 1} = {value}")
             select.select_option(values[0])
             page.wait_for_load_state("networkidle")
+        page.wait_for_timeout(300)  # the filters' last swap settles first, or the link below is a stale copy
+        if (more := page.locator("#table tr.more a").first).count():  # «Показать ещё» keeps the reader's place in the table
+            more.scroll_into_view_if_needed()
+            before = page.evaluate("document.querySelector('#table').scrollTop")
+            more.click()
+            page.wait_for_load_state("networkidle")
+            page.wait_for_timeout(200)
+            if (after := page.evaluate("document.querySelector('#table').scrollTop")) < before - 40:
+                self.note(f"«Показать ещё» moved the table from {before:.0f}px to {after:.0f}px")
+            self.check(f"{name}, more rows")
         if search := self.visible(".tools input.search"):
             search[0].fill("кепка")
             page.wait_for_timeout(500)

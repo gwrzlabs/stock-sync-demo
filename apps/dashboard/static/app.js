@@ -116,6 +116,7 @@
       return;
     }
     if (e.target.closest("[data-fold]")) { localStorage.setItem("brief", brief().classList.toggle("closed") ? "closed" : "open"); return; }
+    if (e.target.closest("tr.more a")) keep = $("#table").scrollTop;  // «Показать ещё»: the new table keeps the reader's place
     const tr = e.target.closest("#table tr[data-side]");
     if (tr && !e.target.closest("a")) open(tr);
   });
@@ -139,9 +140,11 @@
       if (rows[i]) { e.preventDefault(); open(rows[i]); }
     }
   });
-  // After htmx swaps the table: format its times, keep the picked row marked.
+  // After htmx swaps the table: format its times, keep the picked row marked, and after «Показать ещё» the scroll position.
+  let keep = null;
   document.addEventListener("htmx:afterSettle", e => {
     times(e.target); columns();
+    if (keep !== null && $("#table")) { $("#table").scrollTop = keep; keep = null; }
     if (picked) $(`#table tr[data-line="${picked}"]`)?.classList.add("on");
   });
 })();
