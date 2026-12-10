@@ -5,9 +5,9 @@
 <title>Design system: layout 5, «одна таблица»</title>
 <!-- Uses the app's own tokens and styles, so this page and the dashboard cannot drift apart. tools/shots.py serves it
      from the app (it rewrites these paths to /static/) and shoots it in both themes. -->
-<link rel="stylesheet" href="../../app/static/tokens.css">
-<link rel="stylesheet" href="../../app/static/app.css">
-<script src="../../app/static/app.js"></script>
+<link rel="stylesheet" href="../../apps/dashboard/static/tokens.css">
+<link rel="stylesheet" href="../../apps/dashboard/static/app.css">
+<script src="../../apps/dashboard/static/app.js"></script>
 <style>
 body { display: block; height: auto; overflow: auto; padding: 28px 36px 60px; max-width: 1200px; }
 h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 34px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -26,7 +26,7 @@ ul.rules { margin: 0; padding-left: 18px; } ul.rules li { margin: 4px 0; }
 <body>
 <h1>Design system: layout 5, «одна таблица»</h1>
 <p class="lede">The dashboard is one dense table with tabs, a tools row, a side panel and a balance footer. Colors come from the
-round 6 prototype. Every value below is a token in <code class="mono">app/static/tokens.css</code>.</p>
+round 6 prototype. Every value below is a token in <code class="mono">apps/dashboard/static/tokens.css</code>.</p>
 
 <h2>Rules</h2>
 <ul class="rules">

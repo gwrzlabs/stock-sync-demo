@@ -21,7 +21,7 @@ Each stage answers one question. Its output is cheap to change, so taste decisio
 | 5 | Mockups of every state | In the picked direction, following the tokens |
 | 6 | Build | Jinja templates against the mockups; a side-by-side fidelity check |
 
-The owner's picks (stage 4, and any two-variant call from section 3) go on an HTML round page with pick buttons and the answer pen, never as links in chat: write a body on the `dz-` classes, build it with `node tools/round-page/design.mts <body.html> <out-dir>`, keep it under `design/rounds/round-<n>/`, and open `preview.html` at desktop width before handing it over.
+The owner's picks (stage 4, and any two-variant call from section 3) go on an HTML round page with pick buttons and the answer pen, never as links in chat: write a body on the `dz-` classes, build it with `node dev/tools/round-page/design.mts <body.html> <out-dir>`, keep it under `dev/design/rounds/round-<n>/`, and open `preview.html` at desktop width before handing it over.
 
 When the owner says a screen feels poor, or a new screen has no layout yet, run the `layout-explore` skill instead of stages 3 and 4: six layouts, then the pick comes back here at stage 5.
 
@@ -31,7 +31,7 @@ At each gate, a fresh subagent that did not build the stage judges it and return
 
 ## 2. Check every change
 
-- Screenshot with `tools/shots.py` (Playwright, headless) at 1440×900, light and dark, in every state the change touches: empty (no run yet), run in progress, API error, red balance, 1,500 rows.
+- Screenshot with `dev/tools/shots.py` (Playwright, headless) at 1440×900, light and dark, in every state the change touches: empty (no run yet), run in progress, API error, red balance, 1,500 rows.
 - On each shot: nothing covered by sticky bars, no horizontal overflow, no layout shift between states, the same action lands the same way every time.
 - Keep before and after shots of every fix for the reply.
 

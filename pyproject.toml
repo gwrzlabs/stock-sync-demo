@@ -26,16 +26,16 @@ package = false
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-testpaths = ["tests"]
+testpaths = ["dev/tests"]
 pythonpath = ["."]
 
 [tool.ruff]
-extend-exclude = ["design"]  # screenshots and throwaway design-round scripts, gitignored
+extend-exclude = ["dev/design", "dev/out"]  # screenshots and throwaway design-round scripts, gitignored
 line-length = 110
 target-version = "py312"
 
 [tool.ruff.lint]
-ignore = ["UP026"]  # flags our own mock/ package as the old PyPI "mock"
+ignore = []
 
 [tool.vercel]
-entrypoint = "app.main:app"  # built only when VERCEL is set: demo mode, data in /tmp (app/main.py, last lines)
+entrypoint = "apps.dashboard.main:app"  # built only when VERCEL is set: demo mode, data in /tmp (apps/dashboard/main.py, last lines)

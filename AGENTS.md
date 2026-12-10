@@ -14,25 +14,25 @@ Stock sync and FBS orders for WB and Ozon against mock APIs, with a dashboard, a
 - If a requirement names something the code does not handle, ask. Don't call it out of scope.
 
 **Code**
-- Few folders, one job each: `core/` (rules, no I/O, clock or network), `markets/` (WB and Ozon API clients), `mock/`, `app/` (dashboard, sync), `bot/` (Telegram bot, Sheets; uses `core/`, `app/` and `assistant/` modules, never the dashboard's routes or templates), `assistant/` (Claude tools, the question loop, MCP server), `tests/`, `tools/`, `docs/`. Ask before adding a folder or a root file.
-- Files up to 300 lines. Product code (`core/`, `markets/`, `app/`, `bot/`) stays under 1,500 lines; mocks and tests are counted apart, and `assistant/` has its own 400. Going 10 to 20% over is allowed only when nothing else can be cut, with the reason in `docs/decisions.md`.
+- Few folders, one job each. `apps/` holds what runs: `apps/dashboard/` (dashboard, sync), `apps/bot/` (Telegram bot, Sheets; uses `core/`, `apps/dashboard/` and `apps/assistant/` modules, never the dashboard's routes or templates), `apps/assistant/` (Claude tools, the question loop, MCP server). `core/` holds what they share: `core/rules/` (no I/O, clock or network) and `core/markets/` (WB and Ozon API clients). `dev/` holds `dev/mock/` (the demo runs on it), `dev/tests/`, `dev/tools/` and the local `dev/design/` and `dev/out/`. Then `docs/`. Ask before adding a folder or a root file.
+- Files up to 300 lines. Product code (`core/`, `apps/dashboard/`, `apps/bot/`) stays under 1,500 lines; mocks and tests are counted apart, and `apps/assistant/` has its own 400. Going 10 to 20% over is allowed only when nothing else can be cut, with the reason in `docs/decisions.md`.
 - Prefer deleting code to adding it. No secrets in code, logs, commits or prompts. Questions from the dashboard and the bot pause once the last hour's answers cost `ASSISTANT_BUDGET`, every Anthropic API call is logged with its cost, and the benchmark asks before it spends.
 
 **Tests**
 - Run `.venv/bin/pytest` and `.venv/bin/ruff check` after every change. A bug gets a failing test before the fix.
-- UI changes: run `tools/shots.py` and look at every state at 1440×900, light and dark. Desktop only.
+- UI changes: run `dev/tools/shots.py` and look at every state at 1440×900, light and dark. Desktop only.
 
 **Writing**
 - Chat replies, round pages, reports and reviews: `unslop`, then `plain-language`. The README and public pages: `voices` (release voice), then `unslop`.
 - The README is in Russian and short, in the order set in `docs/specs/README.md`. Russian text needs correct number and gender agreement.
 - Code style for identifiers, paths, API paths, commands and config keys. Bold only for a list item's lead-in or one status line. Reports color marketplace names.
-- Owner picks go on an HTML page with pick buttons (`tools/round-page/`, `tools/report/`), never as links in chat.
+- Owner picks go on an HTML page with pick buttons (`dev/tools/round-page/`, `dev/tools/report/`), never as links in chat.
 
 **Skills**
 - `.claude/skills/` holds the project's skills: `architect`, `structure-review`, `bug-fix`, `design` and `layout-explore` (six layouts on real data when a screen feels poor). The writing skills (`unslop`, `plain-language`, `voices`) are local links, not in git.
-- Never run or import a file from another repo. Copy it into `tools/`.
+- Never run or import a file from another repo. Copy it into `dev/tools/`.
 
 **Working notes (local, never in git)**
 - `docs/handoff.md` (where things stand), `docs/decisions.md` and `docs/reports/` are local working notes and stay out of git. Commit messages say what the code does.
-- One report page per big implementation, written before the code: `docs/reports/<name>/report.py`, built by `tools/report/build.py`. A claim about another API links its docs or is marked unchecked.
+- One report page per big implementation, written before the code: `docs/reports/<name>/report.py`, built by `dev/tools/report/build.py`. A claim about another API links its docs or is marked unchecked.
 - One line per non-obvious decision in `docs/decisions.md`: what, why, what was rejected.

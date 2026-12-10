@@ -23,7 +23,7 @@ If such a move exists, it is the first finding, with the shape it would take.
 ## 3. Then check
 
 - **Tangled flow.** New `if`s, booleans or modes bolted onto a flow; edge cases in the middle of a busy function; repeated conditionals that point at a missing enum or lookup table.
-- **Wrong layer.** I/O or clock in `core/`; a rule decided in a route or template; raw API payloads or SQL rows leaking past their module.
+- **Wrong layer.** I/O or clock in `core/rules/`; a rule decided in a route or template; raw API payloads or SQL rows leaking past their module.
 - **Types that hide the rule.** `Any`, untyped dicts passed between modules, `Optional` fields that are always set, a silent fallback (`or 0`, `except: pass`) over an unclear rule.
 - **Indirection.** Wrappers that forward calls; a new helper where one exists.
 - **Half-applied state.** Related writes outside one transaction; a run that can stop with buckets that do not balance.

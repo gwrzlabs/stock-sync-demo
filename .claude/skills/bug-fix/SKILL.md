@@ -19,7 +19,7 @@ Make it happen yourself where it was seen: a run against the mock (fix the seed,
 
 ## 3. Failing test first
 
-Add a test that fails for the bug, in the layer that owns the behaviour (`tests/test_core.py` for rules, `tests/test_run.py` for a run). Assert a literal expected value or an observable effect, never only that something was called.
+Add a test that fails for the bug, in the layer that owns the behaviour (`dev/tests/test_core.py` for rules, `dev/tests/test_run.py` for a run). Assert a literal expected value or an observable effect, never only that something was called.
 
 ## 4. Fix
 

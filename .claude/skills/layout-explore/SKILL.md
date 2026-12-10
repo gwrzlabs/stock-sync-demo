@@ -9,7 +9,7 @@ A screen that "feels poor" usually has the wrong structure, not the wrong colors
 
 ## 1. Real data first
 
-- Export one real run as `window.DATA` (`design/rounds/round-5/export.py` is the pattern). Pick a run that has every kind of problem in it: mismatches, unsent rows, retries, a closed warehouse, part 2's orders when the screen shows them.
+- Export one real run as `window.DATA` (`dev/design/rounds/round-5/export.py` is the pattern). Pick a run that has every kind of problem in it: mismatches, unsent rows, retries, a closed warehouse, part 2's orders when the screen shows them.
 - Write down what the screen must make easy, in two or three lines: who opens it, how often, what they look for first. Every layout is judged against this.
 
 ## 2. Six layouts, six structures
@@ -27,13 +27,13 @@ Each mock is built on a different pattern from shipped admin and monitoring tool
 
 Swap a pattern when the screen calls for another (a calendar for supplies, a kanban for orders). The rule is six different answers to "what fills the main area?". If two mocks give the same answer, replace one.
 
-- Each mock is one self-contained HTML file in `design/rounds/round-<n>/media/mocks/`, reading the same `data.js`. Make it clickable where the pattern depends on clicking. Give each its own quiet palette so the owner can tell them apart, but don't let a palette carry the idea.
-- Russian copy follows the project's rules: correct agreement (`core/words.plural`), plain wording, the same names the app uses.
-- Shoot them: `.venv/bin/python tools/shoot_mocks.py design/rounds/round-<n>/media/mocks`. It must print no errors and no overflow.
+- Each mock is one self-contained HTML file in `dev/design/rounds/round-<n>/media/mocks/`, reading the same `data.js`. Make it clickable where the pattern depends on clicking. Give each its own quiet palette so the owner can tell them apart, but don't let a palette carry the idea.
+- Russian copy follows the project's rules: correct agreement (`core/rules/words.plural`), plain wording, the same names the app uses.
+- Shoot them: `.venv/bin/python dev/tools/shoot_mocks.py dev/design/rounds/round-<n>/media/mocks`. It must print no errors and no overflow.
 
 ## 3. Round page
 
-Build it with `tools/round-page/` (see the `design` skill). It has:
+Build it with `dev/tools/round-page/` (see the `design` skill). It has:
 - the current screen, for comparison
 - one tile per layout: screenshot, name, a link to open the mock, and one paragraph covering what it shows, who it suits, and its honest cost
 - my pick, with the reason

@@ -14,7 +14,7 @@ Shape first, code second. Agents copy the nearest pattern and take the shortest 
 
 ## 2. Usage first
 
-Write the caller's view before any type: two or three real call sites (a route in `app/`, the scheduler, a test, later the bot or an assistant tool). What they import, what they pass, what comes back. Types follow from this.
+Write the caller's view before any type: two or three real call sites (a route in `apps/dashboard/`, the scheduler, a test, later the bot or an assistant tool). What they import, what they pass, what comes back. Types follow from this.
 
 ## 3. Two shapes
 
@@ -22,7 +22,7 @@ Sketch two structurally different shapes, not two flavours of one: types and sig
 
 Build each shape from these:
 - **Model the domain.** Enums, dataclasses and lookup tables over scattered `if`s. Make illegal states unrepresentable: a row has exactly one bucket, never several booleans.
-- **Boundaries.** Parse external input once at the edge (file reader, `wb/` responses, Sheets) into typed records. `core/` gets typed data, has no I/O, and makes the decisions.
+- **Boundaries.** Parse external input once at the edge (file reader, `wb/` responses, Sheets) into typed records. `core/rules/` gets typed data, has no I/O, and makes the decisions.
 - **One writer.** Each stored value (stock sent, run totals, catalog) has one function that writes it.
 - **Migrate, then delete.** A new function that replaces an old one takes all its callers in the same change. No compatibility layer.
 

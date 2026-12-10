@@ -26,7 +26,7 @@ Structure references (layout only, not their look):
 
 ## 2. Foundations
 
-Tokens are in `app/static/tokens.css`, taken from the round 6 prototype of layout 5. The one-page design system is `docs/design/system.html`; it loads the app's own CSS, and `tools/shots.py` shoots it in both themes.
+Tokens are in `apps/dashboard/static/tokens.css`, taken from the round 6 prototype of layout 5. The one-page design system is `docs/design/system.html`; it loads the app's own CSS, and `dev/tools/shots.py` shoots it in both themes.
 
 ## 3. Screen structure (layout 5, «одна таблица»)
 
