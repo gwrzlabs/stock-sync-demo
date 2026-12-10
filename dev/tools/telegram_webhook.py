@@ -7,5 +7,5 @@ import httpx
 
 token, url, secret = (os.environ[k] for k in ("TELEGRAM_TOKEN", "PUBLIC_URL", "TELEGRAM_WEBHOOK_SECRET"))
 answer = httpx.post(f"https://api.telegram.org/bot{token}/setWebhook",
-                    json={"url": f"{url.rstrip('/')}/tg/{secret}", "secret_token": secret, "allowed_updates": ["message"]})
+                    json={"url": f"{url.rstrip('/')}/tg/{secret}", "secret_token": secret, "allowed_updates": ["message", "callback_query"]})
 print(answer.status_code, answer.json().get("description", answer.text[:200]))
