@@ -50,7 +50,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         settings = replace(settings, content_url="http://mock/wb", marketplace_url="http://mock/wb", ozon_url="http://mock/ozon",
                            ozon_client_id=settings.ozon_client_id or "demo", ozon_api_key=settings.ozon_api_key or "demo")
         live.files(settings.stocks_file, settings.codes_file, seed, clock)
-    sync = Sync(settings, http)
+    async def no_wait(_: float) -> None:  # the in-process mock answers at once: retry, but don't wait out a backoff
+        await asyncio.sleep(0)
+
+    sync = Sync(settings, http, no_wait) if http else Sync(settings, http)
     sheets, bot = Sheets.from_env(sync), Bot.from_env(sync)
     sync.after += [hook.after_sync for hook in (sheets, bot) if hook]  # Sheets first: alerts use the thresholds it reads
     secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")  # set: Telegram calls /tg/<secret>; empty: the bot polls

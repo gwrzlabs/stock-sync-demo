@@ -8,7 +8,6 @@ import sqlite3
 from collections.abc import Callable
 from typing import Annotated, Literal
 
-from mcp.server.mcpserver.utilities.func_metadata import func_metadata
 from pydantic import Field, ValidationError
 
 from apps.dashboard import db
@@ -122,6 +121,9 @@ def bind(fn: Callable, con: sqlite3.Connection) -> Callable:
 
 def schemas() -> list[dict]:
     """The tools in the Messages API format, built from the same signatures MCP uses."""
+    from mcp.server.mcpserver.utilities.func_metadata import (
+        func_metadata,  # only when a model is asked: slow to import
+    )
     return [{"name": fn.__name__, "description": fn.__doc__, "input_schema": func_metadata(bind(fn, None)).arg_model.model_json_schema()}
             for fn in TOOLS]
 
@@ -132,6 +134,7 @@ def call(con: sqlite3.Connection, name: str, args: dict) -> tuple[str, bool]:
     if not fn:
         return f"Нет инструмента {name}", True
     try:
+        from mcp.server.mcpserver.utilities.func_metadata import func_metadata
         valid = func_metadata(bind(fn, con)).arg_model.model_validate(args)
     except ValidationError as exc:
         return f"Неверные аргументы: {exc.errors(include_url=False)}", True

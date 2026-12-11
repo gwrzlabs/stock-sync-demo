@@ -9,8 +9,6 @@ import sqlite3
 import time
 from dataclasses import dataclass
 
-import anthropic
-
 from apps.assistant import compat, tools
 from apps.dashboard import db
 from core.markets.http import ApiCall
@@ -47,17 +45,24 @@ class Answer:
     seconds: float = 0.0
 
 
-ERRORS = (anthropic.APIError, compat.Error)
+def errors() -> tuple:
+    """The failures that end an answer. anthropic is imported only here and in client(): it costs half a second of
+    start-up, and a page or a bot reply that asks nothing should not pay it."""
+    import anthropic
+    return anthropic.APIError, compat.Error
 
 
-def client(which: str = "") -> anthropic.AsyncAnthropic | compat.Client | None:
+def client(which: str = ""):
     """ASSISTANT_PROVIDER, else the first of claude, gemini and groq whose key is set; None without a key. No retries:
     a failed call ends the answer, and each call lands in api_log once."""
     keys = {"claude": "ANTHROPIC_API_KEY"} | {p: v[0] for p, v in compat.PROVIDERS.items()}
     which = which or os.environ.get("ASSISTANT_PROVIDER") or next((p for p, k in keys.items() if os.environ.get(k)), "")
     if not os.environ.get(keys.get(which, "-")):
         return None
-    return anthropic.AsyncAnthropic(max_retries=0, timeout=60) if which == "claude" else compat.Client(which)
+    if which != "claude":
+        return compat.Client(which)
+    import anthropic
+    return anthropic.AsyncAnthropic(max_retries=0, timeout=60)
 
 
 def pause(con: sqlite3.Connection) -> int:
@@ -76,7 +81,7 @@ def pause(con: sqlite3.Connection) -> int:
     return 0
 
 
-async def answer(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, question: str, source: str) -> Answer:
+async def answer(con: sqlite3.Connection, api, question: str, source: str) -> Answer:
     """The entry point for the dashboard and the bot: saved preset answers, the spending pause, the answer."""
     question = question.strip()[:500]
     if not api:
@@ -95,7 +100,7 @@ async def answer(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, 
     return out
 
 
-async def from_chat(con: sqlite3.Connection, api: anthropic.AsyncAnthropic | None, allowed: bool, question: str) -> str:
+async def from_chat(con: sqlite3.Connection, api, allowed: bool, question: str) -> str:
     """The bot's /ask: allowed chats only, since every answer is paid."""
     if not allowed:
         return "Вопросы к ассистенту только в разрешённых чатах."
@@ -113,7 +118,7 @@ async def ask(con: sqlite3.Connection, api, question: str, model: str = "") -> A
         out.steps += 1
         try:
             response = await step(con, api, model, messages, out)
-        except ERRORS as exc:
+        except errors() as exc:
             out.text = f"Модель не ответила ({getattr(exc, 'status_code', None) or 'нет ответа'}), попробуйте позже."
             break
         messages.append({"role": "assistant", "content": response.content})
@@ -145,7 +150,7 @@ async def step(con: sqlite3.Connection, api, model: str, messages: list, out: An
     try:
         response = await api.beta.messages.create(model=model, max_tokens=MAX_TOKENS, system=SYSTEM, tools=tools.schemas(),
                                                   messages=messages, output_config={"effort": "low"}, **extra)
-    except ERRORS as exc:
+    except errors() as exc:
         status = getattr(exc, "status_code", None)
         db.log_call(con, market, None, ApiCall("POST", path, status, round((time.perf_counter() - started) * 1000),
                                                     str(getattr(exc, "body", None) or exc)[:2000]))
